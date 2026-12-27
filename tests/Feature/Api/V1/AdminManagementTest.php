@@ -155,11 +155,11 @@ class AdminManagementTest extends TestCase
         $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/admin/dashboard/overview')
             ->assertOk()
-            ->assertJsonPath('data.totalOrders', 5)
-            ->assertJsonPath('data.confirmedCount', 2)
-            ->assertJsonPath('data.pendingCount', 2)
-            ->assertJsonPath('data.rejectedCount', 1)
-            ->assertJsonPath('data.totalRevenue', 1966)
+            ->assertJsonPath('data.totalOrders', 0)
+            ->assertJsonPath('data.confirmedCount', 0)
+            ->assertJsonPath('data.pendingCount', 0)
+            ->assertJsonPath('data.rejectedCount', 0)
+            ->assertJsonPath('data.totalRevenue', 0)
             ->assertJsonStructure([
                 'data' => [
                     'totalRevenue',
@@ -171,10 +171,11 @@ class AdminManagementTest extends TestCase
                 ],
             ]);
 
+        // Activity logs start empty until real actions occur
         $this->actingAs($this->admin, 'sanctum')
-            ->getJson('/api/v1/admin/activity-logs?entity=order')
+            ->getJson('/api/v1/admin/activity-logs')
             ->assertOk()
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(0, 'data');
     }
 
     public function test_admin_can_crud_bundles_reviews_and_faqs(): void
@@ -250,11 +251,11 @@ class AdminManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.costPrice', 150);
 
-        // List seeded financial costs
+        // Financial costs start completely clean (no static seed data)
         $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/admin/costs')
             ->assertOk()
-            ->assertJsonCount(3, 'data');
+            ->assertJsonCount(0, 'data');
 
         // Create new cost
         $create = $this->actingAs($this->admin, 'sanctum')

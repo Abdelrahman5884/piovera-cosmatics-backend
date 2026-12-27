@@ -16,11 +16,8 @@ class DatabaseSeeder extends Seeder
             ShippingZoneSeeder::class,
             SettingSeeder::class,
             CouponSeeder::class,
-            OrderSeeder::class,
             ReviewSeeder::class,
             FaqSeeder::class,
-            FinancialCostSeeder::class,
-            ActivityLogSeeder::class,
         ]);
     }
 }

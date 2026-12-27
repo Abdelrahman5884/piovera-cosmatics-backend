@@ -20,7 +20,7 @@ class CouponSeeder extends Seeder
                 'is_gift_coupon' => false,
                 'gift_weight' => 0,
                 'expires_at' => '2027-12-31',
-                'usage_count' => 24,
+                'usage_count' => 0,
                 'description' => 'خصم 10% على جميع منتجات GO SMOOTH',
             ],
             [
@@ -32,7 +32,7 @@ class CouponSeeder extends Seeder
                 'is_gift_coupon' => false,
                 'gift_weight' => 0,
                 'expires_at' => '2027-06-30',
-                'usage_count' => 9,
+                'usage_count' => 0,
                 'description' => 'خصم فوري 50 ج.م للطلبات فوق 600 ج.م',
             ],
             [

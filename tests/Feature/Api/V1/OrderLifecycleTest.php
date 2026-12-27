@@ -60,7 +60,7 @@ class OrderLifecycleTest extends TestCase
 
         // Subtotal = 360 + (390 * 2) = 1140; Discount 10% = 114; Cairo shipping = 60 (< 1200 threshold); Total = 1086
         $createResponse->assertCreated()
-            ->assertJsonPath('data.orderCode', 'PV-1006')
+            ->assertJsonPath('data.orderCode', 'PV-1001')
             ->assertJsonPath('data.status', 'pending')
             ->assertJsonPath('data.subtotal', 1140)
             ->assertJsonPath('data.discount', 114)
@@ -77,11 +77,11 @@ class OrderLifecycleTest extends TestCase
         $this->getJson('/api/v1/store/orders/track?q=01011223344')
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.orderCode', 'PV-1006');
+            ->assertJsonPath('data.0.orderCode', 'PV-1001');
 
         // Admin approves order -> stock deducted atomically
         $this->actingAs($this->admin, 'sanctum')
-            ->patchJson('/api/v1/admin/orders/PV-1006/approve')
+            ->patchJson('/api/v1/admin/orders/PV-1001/approve')
             ->assertOk()
             ->assertJsonPath('data.status', 'approved');
 
@@ -90,14 +90,14 @@ class OrderLifecycleTest extends TestCase
 
         // Admin marks shipped -> stock NOT double-deducted
         $this->actingAs($this->admin, 'sanctum')
-            ->patchJson('/api/v1/admin/orders/PV-1006/ship')
+            ->patchJson('/api/v1/admin/orders/PV-1001/ship')
             ->assertOk()
             ->assertJsonPath('data.status', 'shipped');
 
         $this->assertSame($shampooBefore - 1, Product::query()->where('code', 'prod-shampoo')->firstOrFail()->stock);
 
         // Customer confirms delivery with rating & note
-        $this->postJson('/api/v1/store/orders/PV-1006/confirm-delivery', [
+        $this->postJson('/api/v1/store/orders/PV-1001/confirm-delivery', [
             'rating' => 5,
             'note' => 'تغليف فخم جداً والتوصيل سريع',
             'phone' => '01011223344',
@@ -106,13 +106,13 @@ class OrderLifecycleTest extends TestCase
             ->assertJsonPath('data.status', 'delivered')
             ->assertJsonPath('data.deliveryRating', 5);
 
-        // Export approved CSV includes UTF-8 BOM and PV-1006
+        // Export approved CSV includes UTF-8 BOM and PV-1001
         $csvResponse = $this->actingAs($this->admin, 'sanctum')
             ->get('/api/v1/admin/orders/export');
 
         $csvResponse->assertOk();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csvResponse->getContent());
-        $this->assertStringContainsString('PV-1006', $csvResponse->getContent());
+        $this->assertStringContainsString('PV-1001', $csvResponse->getContent());
     }
 
     public function test_bundle_order_qualifies_for_free_shipping_and_reject_restores_deducted_stock(): void
