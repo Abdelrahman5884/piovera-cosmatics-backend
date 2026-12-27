@@ -24,6 +24,7 @@ use App\Services\Audit\ActivityLogService;
 use App\Services\Catalog\ProductService;
 use App\Services\Marketing\CouponService;
 use App\Services\Media\MediaStorageService;
+use App\Services\Notifications\AdminNotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,7 @@ class OrderService
         private readonly ProductService $productService,
         private readonly MediaStorageService $mediaStorage,
         private readonly ActivityLogService $activityLog,
+        private readonly AdminNotificationService $notifications,
     ) {
     }
 
@@ -235,7 +237,13 @@ class OrderService
                 $this->couponService->incrementUsage($coupon);
             }
 
-            return $order->load('items');
+            $created = $order->load('items');
+
+            DB::afterCommit(function () use ($created): void {
+                $this->notifications->notifyNewOrder($created);
+            });
+
+            return $created;
         });
     }
 
@@ -269,7 +277,13 @@ class OrderService
                 newValue: OrderStatus::APPROVED->labelAr(),
             ));
 
-            return $updated->load('items');
+            $loaded = $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded): void {
+                $this->notifications->notifyOrderApproved($loaded);
+            });
+
+            return $loaded;
         });
     }
 
@@ -304,7 +318,13 @@ class OrderService
                 newValue: OrderStatus::SHIPPED->labelAr(),
             ));
 
-            return $updated->load('items');
+            $loaded = $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded): void {
+                $this->notifications->notifyOrderApproved($loaded);
+            });
+
+            return $loaded;
         });
     }
 
@@ -361,7 +381,13 @@ class OrderService
                 actor: $isAdminAction ? null : $dto->actor,
             ));
 
-            return $updated->load('items');
+            $loaded = $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded): void {
+                $this->notifications->notifyOrderApproved($loaded);
+            });
+
+            return $loaded;
         });
     }
 
@@ -391,7 +417,13 @@ class OrderService
                 newValue: OrderStatus::REJECTED->labelAr(),
             ));
 
-            return $updated->load('items');
+            $loaded = $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded): void {
+                $this->notifications->notifyOrderApproved($loaded);
+            });
+
+            return $loaded;
         });
     }
 

@@ -289,4 +289,80 @@ class AdminManagementTest extends TestCase
             ->deleteJson("/api/v1/admin/costs/{$costCode}")
             ->assertOk();
     }
+
+    public function test_order_creation_and_approval_trigger_notifications_and_push_subscriptions(): void
+    {
+        // VAPID key available automatically
+        $vapid = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/admin/push/vapid-key')
+            ->assertOk();
+        $this->assertNotEmpty($vapid->json('data.publicKey'));
+
+        // Subscribe an admin device for background Web Push
+        $endpoint = 'https://fcm.googleapis.com/fcm/send/sample-device-token-123';
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/push/subscribe', [
+                'endpoint' => $endpoint,
+                'keys' => [
+                    'p256dh' => 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+                    'auth' => 'tBHItJI5svbpez7KI4CCXg',
+                ],
+                'deviceLabel' => 'Admin Phone',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.subscribedDevices', 1);
+
+        // Place a customer order -> triggers 'new_order' notification
+        $base64Png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2mEAAAAASUVORK5CYII=';
+        $orderRes = $this->postJson('/api/v1/store/orders', [
+            'customer' => [
+                'fullName' => 'ندى محمود حسن',
+                'phone' => '01033445566',
+                'governorate' => 'القاهرة',
+                'city' => 'المعادي',
+                'address' => 'شارع 9، عمارة 12، شقة 4',
+            ],
+            'items' => [['id' => 'prod-shampoo', 'quantity' => 1]],
+            'payment' => [
+                'method' => 'instapay',
+                'senderIdentifier' => 'nada@instapay',
+                'receiptImage' => $base64Png,
+            ],
+        ])->assertCreated();
+
+        $orderCode = $orderRes->json('data.orderCode');
+
+        // Approve order -> triggers 'order_approved' notification
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$orderCode}/approve")
+            ->assertOk();
+
+        // Admin notifications list contains both events (approved + new_order)
+        $list = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/admin/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.unreadCount', 2)
+            ->assertJsonCount(2, 'data.items');
+
+        $types = array_column($list->json('data.items'), 'type');
+        $this->assertContains('new_order', $types);
+        $this->assertContains('order_approved', $types);
+
+        // Test push & mark all read
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/push/test')
+            ->assertOk()
+            ->assertJsonPath('data.sent', 1);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson('/api/v1/admin/notifications/read-all')
+            ->assertOk()
+            ->assertJsonPath('data.unreadCount', 0);
+
+        // Unsubscribe device
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/push/unsubscribe', ['endpoint' => $endpoint])
+            ->assertOk()
+            ->assertJsonPath('data.subscribedDevices', 0);
+    }
 }

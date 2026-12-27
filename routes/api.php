@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
 use App\Http\Controllers\Api\V1\Admin\FinancialCostController as AdminFinancialCostController;
+use App\Http\Controllers\Api\V1\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
@@ -149,5 +150,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::post('/costs', [AdminFinancialCostController::class, 'store']);
         Route::match(['put', 'patch'], '/costs/{identifier}', [AdminFinancialCostController::class, 'update']);
         Route::delete('/costs/{identifier}', [AdminFinancialCostController::class, 'destroy']);
+
+        // Super Admin Notifications & Background Web Push
+        Route::get('/notifications', [AdminNotificationController::class, 'index']);
+        Route::patch('/notifications/read-all', [AdminNotificationController::class, 'markAllRead']);
+        Route::patch('/notifications/{identifier}/read', [AdminNotificationController::class, 'markRead']);
+        Route::delete('/notifications/{identifier}', [AdminNotificationController::class, 'destroy']);
+        Route::get('/push/vapid-key', [AdminNotificationController::class, 'vapidKey']);
+        Route::post('/push/subscribe', [AdminNotificationController::class, 'subscribe']);
+        Route::post('/push/unsubscribe', [AdminNotificationController::class, 'unsubscribe']);
+        Route::post('/push/test', [AdminNotificationController::class, 'sendTest']);
     });
 });
