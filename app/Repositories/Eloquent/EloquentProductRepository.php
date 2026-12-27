@@ -49,11 +49,12 @@ class EloquentProductRepository extends BaseRepository implements ProductReposit
 
         if (! empty($filters['search'])) {
             $term = '%'.trim((string) $filters['search']).'%';
-            $query->where(function (Builder $builder) use ($term): void {
-                $builder->where('name', 'like', $term)
-                    ->orWhere('english_name', 'like', $term)
-                    ->orWhere('short_description', 'like', $term)
-                    ->orWhere('code', 'like', $term);
+            $likeOp = $this->model->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function (Builder $builder) use ($term, $likeOp): void {
+                $builder->where('name', $likeOp, $term)
+                    ->orWhere('english_name', $likeOp, $term)
+                    ->orWhere('short_description', $likeOp, $term)
+                    ->orWhere('code', $likeOp, $term);
             });
         }
 

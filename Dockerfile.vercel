@@ -1,0 +1,67 @@
+# Piovera Cosmatics Laravel 12 API — Vercel Functions Container Image
+FROM php:8.2-apache
+
+# Install system dependencies and PHP extensions required by Laravel + Postgres + WebPush
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq-dev \
+    libgmp-dev \
+    libzip-dev \
+    libicu-dev \
+    unzip \
+    git \
+    && docker-php-ext-install -j$(nproc) \
+        pdo \
+        pdo_pgsql \
+        pgsql \
+        bcmath \
+        gmp \
+        zip \
+        intl \
+        opcache \
+    && a2enmod rewrite headers \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Composer 2
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+# Configure Apache & PHP for production Laravel API
+COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/php.ini /usr/local/etc/php/conf.d/99-piovera.ini
+RUN echo "ServerName localhost" >> /etc/apache2/apache2.conf
+
+WORKDIR /var/www/html
+
+# Install Composer production dependencies first for better layer caching
+COPY composer.json composer.lock ./
+ENV COMPOSER_ALLOW_SUPERUSER=1
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --prefer-dist \
+    --optimize-autoloader \
+    --no-scripts
+
+# Copy application source
+COPY . .
+
+# Prepare writable directories and optimize Laravel autoloader & package discovery
+RUN mkdir -p \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        storage/app/public \
+        bootstrap/cache \
+    && composer dump-autoload --optimize --no-dev --no-interaction \
+    && php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R 775 storage bootstrap/cache
+
+# Prepare container entrypoint (normalize CRLF -> LF for Windows builds)
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
+    && chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 80
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

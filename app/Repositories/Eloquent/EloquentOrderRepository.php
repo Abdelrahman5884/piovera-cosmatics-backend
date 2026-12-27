@@ -224,21 +224,22 @@ class EloquentOrderRepository extends BaseRepository implements OrderRepositoryI
         $clean = trim($rawQuery);
         $like = '%'.$clean.'%';
         $digitsOnly = preg_replace('/\D+/', '', $clean) ?? '';
+        $likeOp = $this->model->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
-        $query->where(function (Builder $builder) use ($like, $digitsOnly, $includeSender): void {
-            $builder->where('order_code', 'like', $like)
-                ->orWhere('customer_name', 'like', $like)
-                ->orWhere('governorate', 'like', $like)
-                ->orWhere('city', 'like', $like);
+        $query->where(function (Builder $builder) use ($like, $digitsOnly, $includeSender, $likeOp): void {
+            $builder->where('order_code', $likeOp, $like)
+                ->orWhere('customer_name', $likeOp, $like)
+                ->orWhere('governorate', $likeOp, $like)
+                ->orWhere('city', $likeOp, $like);
 
             if ($includeSender) {
-                $builder->orWhere('payment_sender_identifier', 'like', $like);
+                $builder->orWhere('payment_sender_identifier', $likeOp, $like);
             }
 
             if (strlen($digitsOnly) >= 3) {
                 $phoneLike = '%'.$digitsOnly.'%';
-                $builder->orWhere('customer_phone', 'like', $phoneLike)
-                    ->orWhere('customer_backup_phone', 'like', $phoneLike);
+                $builder->orWhere('customer_phone', $likeOp, $phoneLike)
+                    ->orWhere('customer_backup_phone', $likeOp, $phoneLike);
             }
         });
     }

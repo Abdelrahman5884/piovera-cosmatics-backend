@@ -28,11 +28,12 @@ class EloquentActivityLogRepository extends BaseRepository implements ActivityLo
 
         if (! empty($filters['search'])) {
             $like = '%'.trim((string) $filters['search']).'%';
-            $query->where(function (Builder $builder) use ($like): void {
-                $builder->where('action', 'like', $like)
-                    ->orWhere('summary', 'like', $like)
-                    ->orWhere('actor', 'like', $like)
-                    ->orWhere('entity_id', 'like', $like);
+            $likeOp = $this->model->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function (Builder $builder) use ($like, $likeOp): void {
+                $builder->where('action', $likeOp, $like)
+                    ->orWhere('summary', $likeOp, $like)
+                    ->orWhere('actor', $likeOp, $like)
+                    ->orWhere('entity_id', $likeOp, $like);
             });
         }
 

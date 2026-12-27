@@ -8,6 +8,11 @@ $configuredOrigins = array_values(array_filter(array_map(
     ))
 )));
 
+$configuredOriginPatterns = array_values(array_filter(array_map(
+    'trim',
+    explode(',', (string) env('FRONTEND_URL_PATTERNS', ''))
+)));
+
 return [
 
     'paths' => ['api/*', 'sanctum/csrf-cookie'],
@@ -16,7 +21,7 @@ return [
 
     'allowed_origins' => $configuredOrigins ?: ['*'],
 
-    'allowed_origins_patterns' => [],
+    'allowed_origins_patterns' => $configuredOriginPatterns,
 
     'allowed_headers' => ['*'],
 

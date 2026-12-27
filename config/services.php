@@ -41,4 +41,8 @@ return [
         'subject' => env('VAPID_SUBJECT', 'mailto:admin@piovera.com'),
     ],
 
+    'vercel_blob' => [
+        'token' => env('BLOB_READ_WRITE_TOKEN'),
+    ],
+
 ];
