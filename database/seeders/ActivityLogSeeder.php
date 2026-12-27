@@ -15,7 +15,7 @@ class ActivityLogSeeder extends Seeder
             return;
         }
 
-        $adminId = User::query()->where('email', 'admin@piovera.com')->value('id');
+        $adminId = User::query()->where('email', 'superadmin@piovera.me')->value('id');
 
         $logs = [
             [

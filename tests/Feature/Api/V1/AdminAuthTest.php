@@ -22,13 +22,13 @@ class AdminAuthTest extends TestCase
     public function test_super_admin_can_login_fetch_profile_and_logout(): void
     {
         $loginResponse = $this->postJson('/api/v1/admin/auth/login', [
-            'email' => 'admin@piovera.com',
-            'password' => 'Piovera@2026',
+            'email' => 'superadmin@piovera.me',
+            'password' => 'piovera@2027@',
         ]);
 
         $loginResponse->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.user.email', 'admin@piovera.com')
+            ->assertJsonPath('data.user.email', 'superadmin@piovera.me')
             ->assertJsonPath('data.user.role', 'super_admin')
             ->assertJsonPath('data.tokenType', 'Bearer')
             ->assertJsonStructure(['data' => ['token', 'user']]);
@@ -38,7 +38,7 @@ class AdminAuthTest extends TestCase
         $this->withToken($token)
             ->getJson('/api/v1/admin/auth/me')
             ->assertOk()
-            ->assertJsonPath('data.email', 'admin@piovera.com');
+            ->assertJsonPath('data.email', 'superadmin@piovera.me');
 
         $this->assertDatabaseHas('activity_logs', [
             'entity' => 'auth',
@@ -54,7 +54,7 @@ class AdminAuthTest extends TestCase
     public function test_login_fails_with_invalid_credentials(): void
     {
         $this->postJson('/api/v1/admin/auth/login', [
-            'email' => 'admin@piovera.com',
+            'email' => 'superadmin@piovera.me',
             'password' => 'wrong-password',
         ])
             ->assertStatus(422)
@@ -92,20 +92,20 @@ class AdminAuthTest extends TestCase
 
     public function test_admin_can_change_password(): void
     {
-        $admin = User::query()->where('email', 'admin@piovera.com')->firstOrFail();
+        $admin = User::query()->where('email', 'superadmin@piovera.me')->firstOrFail();
         $token = $admin->createToken('test')->plainTextToken;
 
         $this->withToken($token)
             ->putJson('/api/v1/admin/auth/password', [
-                'currentPassword' => 'Piovera@2026',
-                'newPassword' => 'NewPiovera@2027',
-                'newPassword_confirmation' => 'NewPiovera@2027',
+                'currentPassword' => 'piovera@2027@',
+                'newPassword' => 'NewPiovera@2028',
+                'newPassword_confirmation' => 'NewPiovera@2028',
             ])
             ->assertOk();
 
         $this->postJson('/api/v1/admin/auth/login', [
-            'email' => 'admin@piovera.com',
-            'password' => 'NewPiovera@2027',
+            'email' => 'superadmin@piovera.me',
+            'password' => 'NewPiovera@2028',
         ])->assertOk();
     }
 }

@@ -42,7 +42,7 @@ class AdminNotificationService
             'body' => "{$order->customer_name} — {$amount} ج.م ({$order->governorate})",
             'orderCode' => $order->order_code,
             'tag' => "piovera-order-{$order->order_code}-new",
-            'url' => "/admin?order={$order->order_code}",
+            'url' => "/?order={$order->order_code}",
         ]);
 
         return $notification;
@@ -74,7 +74,7 @@ class AdminNotificationService
             'body' => "{$order->customer_name} — {$amount} ج.م ({$order->governorate})",
             'orderCode' => $order->order_code,
             'tag' => "piovera-order-{$order->order_code}-approved",
-            'url' => "/admin?order={$order->order_code}",
+            'url' => "/?order={$order->order_code}",
         ]);
 
         return $notification;
@@ -91,7 +91,7 @@ class AdminNotificationService
             'title' => 'Piovera',
             'body' => 'إشعار تجريبي — تنبيهات الطلبات مفعّلة على هذا الجهاز',
             'tag' => 'piovera-test-push',
-            'url' => '/admin',
+            'url' => '/',
         ]);
     }
 }

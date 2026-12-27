@@ -17,7 +17,7 @@ class AdminManagementTest extends TestCase
     {
         parent::setUp();
         $this->seed(DatabaseSeeder::class);
-        $this->admin = User::query()->where('email', 'admin@piovera.com')->firstOrFail();
+        $this->admin = User::query()->where('email', 'superadmin@piovera.me')->firstOrFail();
     }
 
     public function test_admin_can_manage_categories_and_reorder(): void

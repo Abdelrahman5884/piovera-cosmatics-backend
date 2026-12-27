@@ -22,7 +22,7 @@ class OrderLifecycleTest extends TestCase
         parent::setUp();
         Storage::fake('public');
         $this->seed(DatabaseSeeder::class);
-        $this->admin = User::query()->where('email', 'admin@piovera.com')->firstOrFail();
+        $this->admin = User::query()->where('email', 'superadmin@piovera.me')->firstOrFail();
     }
 
     public function test_complete_order_checkout_tracking_approval_shipping_delivery_and_csv_export(): void
