@@ -125,10 +125,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::match(['put', 'patch'], '/coupons/{identifier}', [AdminCouponController::class, 'update']);
         Route::delete('/coupons/{identifier}', [AdminCouponController::class, 'destroy']);
 
-        // Store Payment & Shipping Settings
+        // Store Payment, Shipping & Gift Box Settings
         Route::get('/settings', [AdminSettingsController::class, 'show']);
         Route::put('/settings/payment', [AdminSettingsController::class, 'updatePayment']);
         Route::put('/settings/shipping', [AdminSettingsController::class, 'updateShipping']);
+        Route::put('/settings/gift-box', [AdminSettingsController::class, 'updateGiftBox']);
 
         // Reviews Moderation CRUD
         Route::get('/reviews', [AdminReviewController::class, 'index']);

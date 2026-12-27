@@ -365,4 +365,80 @@ class AdminManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.subscribedDevices', 0);
     }
+
+    public function test_admin_can_configure_gift_box_discount_range_fixed_and_duration(): void
+    {
+        // Configure fixed 12% discount + 45 min offer + 60 min coupon validity
+        $this->actingAs($this->admin, 'sanctum')
+            ->putJson('/api/v1/admin/settings/gift-box', [
+                'enabled' => true,
+                'mode' => 'fixed',
+                'minPercent' => 10,
+                'maxPercent' => 25,
+                'fixedPercent' => 12,
+                'offerDurationMinutes' => 45,
+                'couponValidityMinutes' => 60,
+                'minOrder' => 200,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.giftBox.mode', 'fixed')
+            ->assertJsonPath('data.giftBox.fixedPercent', 12)
+            ->assertJsonPath('data.giftBox.offerDurationMinutes', 45)
+            ->assertJsonPath('data.giftBox.couponValidityMinutes', 60);
+
+        // Unboxing always grants GIFT12 and it validates at checkout
+        $unboxFixed = $this->postJson('/api/v1/store/gift-box/unbox')
+            ->assertOk()
+            ->assertJsonPath('data.code', 'GIFT12')
+            ->assertJsonPath('data.percent', 12);
+
+        $this->postJson('/api/v1/store/coupons/validate', [
+            'code' => 'GIFT12',
+            'subtotal' => 500,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.valid', true)
+            ->assertJsonPath('data.discount', 60);
+
+        // Configure custom range 7% - 11%
+        $this->actingAs($this->admin, 'sanctum')
+            ->putJson('/api/v1/admin/settings/gift-box', [
+                'enabled' => true,
+                'mode' => 'range',
+                'minPercent' => 7,
+                'maxPercent' => 11,
+                'fixedPercent' => 12,
+                'offerDurationMinutes' => 15,
+                'couponValidityMinutes' => 25,
+                'minOrder' => 0,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.giftBox.mode', 'range')
+            ->assertJsonPath('data.giftBox.minPercent', 7)
+            ->assertJsonPath('data.giftBox.maxPercent', 11);
+
+        $unboxRange = $this->postJson('/api/v1/store/gift-box/unbox')->assertOk();
+        $wonPercent = (int) $unboxRange->json('data.percent');
+        $this->assertGreaterThanOrEqual(7, $wonPercent);
+        $this->assertLessThanOrEqual(11, $wonPercent);
+
+        // Disable gift box -> unboxing returns 422
+        $this->actingAs($this->admin, 'sanctum')
+            ->putJson('/api/v1/admin/settings/gift-box', [
+                'enabled' => false,
+                'mode' => 'range',
+                'minPercent' => 7,
+                'maxPercent' => 11,
+                'fixedPercent' => 12,
+                'offerDurationMinutes' => 15,
+                'couponValidityMinutes' => 25,
+                'minOrder' => 0,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.giftBox.enabled', false);
+
+        $this->postJson('/api/v1/store/gift-box/unbox')
+            ->assertStatus(422)
+            ->assertJsonPath('errorCode', 'GIFT_BOX_DISABLED');
+    }
 }

@@ -34,6 +34,29 @@ class StoreSettingsService
     /**
      * @return array<string, mixed>
      */
+    public function getGiftBoxSettings(): array
+    {
+        $min = max(1, min(90, (int) $this->settings->getValue('gift_box_min_percent', 10)));
+        $max = max($min, min(90, (int) $this->settings->getValue('gift_box_max_percent', 25)));
+        $fixed = max(1, min(90, (int) $this->settings->getValue('gift_box_fixed_percent', 15)));
+        $mode = (string) $this->settings->getValue('gift_box_mode', 'range');
+
+        return [
+            'enabled' => (bool) $this->settings->getValue('gift_box_enabled', true),
+            'mode' => in_array($mode, ['range', 'fixed'], true) ? $mode : 'range',
+            'minPercent' => $min,
+            'maxPercent' => $max,
+            'fixedPercent' => $fixed,
+            'offerDurationMinutes' => max(1, (int) $this->settings->getValue('gift_box_offer_duration_minutes', 20)),
+            'couponValidityMinutes' => max(1, (int) $this->settings->getValue('gift_box_coupon_validity_minutes', 30)),
+            'minOrder' => max(0.0, (float) $this->settings->getValue('gift_box_min_order', 0)),
+            'updatedAt' => (string) $this->settings->getValue('gift_box_updated_at', ''),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     public function getSettings(bool $onlyActiveZones = false): array
     {
         $zones = $this->shippingZones->allOrdered($onlyActiveZones);
@@ -48,6 +71,7 @@ class StoreSettingsService
                 'instaPayName' => (string) $this->settings->getValue('instapay_name', ''),
                 'instaPayLink' => (string) $this->settings->getValue('instapay_link', ''),
             ],
+            'giftBox' => $this->getGiftBoxSettings(),
             'shippingZones' => $zones->map(static fn ($zone): array => [
                 'id' => $zone->code,
                 'numericId' => $zone->id,
@@ -141,6 +165,58 @@ class StoreSettingsService
                 summary: 'تم تحديث تعريفة الشحن والحد الأدنى للشحن المجاني',
                 oldValue: sprintf('شحن مجاني فوق %s ج.م', $oldThreshold),
                 newValue: sprintf('شحن مجاني فوق %s ج.م', $dto->freeShippingThreshold),
+            ));
+
+            return $this->getSettings();
+        });
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @return array<string, mixed>
+     */
+    public function updateGiftBoxSettings(array $data): array
+    {
+        return DB::transaction(function () use ($data): array {
+            $old = $this->getGiftBoxSettings();
+
+            $enabled = (bool) ($data['enabled'] ?? true);
+            $mode = ($data['mode'] ?? 'range') === 'fixed' ? 'fixed' : 'range';
+            $minPercent = max(1, min(90, (int) ($data['min_percent'] ?? 10)));
+            $maxPercent = max($minPercent, min(90, (int) ($data['max_percent'] ?? 25)));
+            $fixedPercent = max(1, min(90, (int) ($data['fixed_percent'] ?? 15)));
+            $offerDurationMinutes = max(1, min(10080, (int) ($data['offer_duration_minutes'] ?? 20)));
+            $couponValidityMinutes = max(1, min(10080, (int) ($data['coupon_validity_minutes'] ?? 30)));
+            $minOrder = max(0.0, (float) ($data['min_order'] ?? 0));
+
+            $this->settings->setValue('gift_box', 'gift_box_enabled', $enabled ? '1' : '0', 'boolean');
+            $this->settings->setValue('gift_box', 'gift_box_mode', $mode, 'string');
+            $this->settings->setValue('gift_box', 'gift_box_min_percent', (string) $minPercent, 'integer');
+            $this->settings->setValue('gift_box', 'gift_box_max_percent', (string) $maxPercent, 'integer');
+            $this->settings->setValue('gift_box', 'gift_box_fixed_percent', (string) $fixedPercent, 'integer');
+            $this->settings->setValue('gift_box', 'gift_box_offer_duration_minutes', (string) $offerDurationMinutes, 'integer');
+            $this->settings->setValue('gift_box', 'gift_box_coupon_validity_minutes', (string) $couponValidityMinutes, 'integer');
+            $this->settings->setValue('gift_box', 'gift_box_min_order', (string) $minOrder, 'float');
+            $this->settings->setValue('gift_box', 'gift_box_updated_at', now()->toISOString(), 'string');
+
+            $oldLabel = $old['mode'] === 'fixed'
+                ? "{$old['fixedPercent']}%"
+                : "{$old['minPercent']}% – {$old['maxPercent']}%";
+            $newLabel = $mode === 'fixed'
+                ? "{$fixedPercent}%"
+                : "{$minPercent}% – {$maxPercent}%";
+
+            $this->activityLog->record(new ActivityLogDTO(
+                entity: ActivityEntity::COUPON,
+                action: 'تحديث صندوق الهدايا',
+                summary: sprintf(
+                    'تعديل إعدادات صندوق الهدايا (%s — العرض %d د / الصلاحية %d د)',
+                    $enabled ? 'مفعّل' : 'موقوف',
+                    $offerDurationMinutes,
+                    $couponValidityMinutes
+                ),
+                oldValue: $oldLabel,
+                newValue: $newLabel,
             ));
 
             return $this->getSettings();

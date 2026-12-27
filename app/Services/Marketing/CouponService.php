@@ -11,6 +11,7 @@ use App\DTOs\Audit\ActivityLogDTO;
 use App\DTOs\Marketing\CouponDTO;
 use App\Models\Coupon;
 use App\Repositories\Contracts\CouponRepositoryInterface;
+use App\Repositories\Contracts\SettingRepositoryInterface;
 use App\Services\Audit\ActivityLogService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class CouponService
 {
     public function __construct(
         private readonly CouponRepositoryInterface $coupons,
+        private readonly SettingRepositoryInterface $settings,
         private readonly ActivityLogService $activityLog,
     ) {
     }
@@ -146,47 +148,84 @@ class CouponService
     }
 
     /**
-     * Weighted random reward for the storefront Surprise Gift Box.
+     * Dynamic reward for the storefront Surprise Gift Box based on Super Admin gift_box settings.
      *
      * @return array{coupon: Coupon, expiresAtTimestamp: int, title: string, subtitle: string, badge: string, vip: bool}
      */
     public function unboxGiftReward(): array
     {
-        $giftCoupons = $this->coupons->getActiveGiftCoupons()
-            ->filter(fn (Coupon $c) => ! $c->isExpired() && ! $c->hasReachedMaxUses())
-            ->values();
-
-        if ($giftCoupons->isEmpty()) {
-            throw new BusinessRuleException('لا توجد هدايا كوبونات متاحة حالياً', 'NO_GIFT_COUPONS_AVAILABLE');
+        $enabled = (bool) $this->settings->getValue('gift_box_enabled', true);
+        if (! $enabled) {
+            throw new BusinessRuleException('صندوق الهدايا غير متاح حالياً', 'GIFT_BOX_DISABLED');
         }
 
-        $totalWeight = (int) $giftCoupons->sum('gift_weight');
-        $roll = random_int(1, max(1, $totalWeight));
-        $selected = $giftCoupons->first();
+        $mode = (string) $this->settings->getValue('gift_box_mode', 'range');
+        $minPercent = max(1, min(90, (int) $this->settings->getValue('gift_box_min_percent', 10)));
+        $maxPercent = max($minPercent, min(90, (int) $this->settings->getValue('gift_box_max_percent', 25)));
+        $fixedPercent = max(1, min(90, (int) $this->settings->getValue('gift_box_fixed_percent', 15)));
+        $validityMinutes = max(1, min(10080, (int) $this->settings->getValue('gift_box_coupon_validity_minutes', 30)));
+        $minOrder = max(0.0, (float) $this->settings->getValue('gift_box_min_order', 0));
 
-        foreach ($giftCoupons as $coupon) {
-            $roll -= max(1, (int) $coupon->gift_weight);
-            if ($roll <= 0) {
-                $selected = $coupon;
-                break;
+        if ($mode === 'fixed' || $minPercent === $maxPercent) {
+            $percent = $mode === 'fixed' ? $fixedPercent : $minPercent;
+        } else {
+            // If range cleanly aligns to 5% steps (e.g. 10..25), pick weighted step; otherwise weighted integer in range
+            $span = $maxPercent - $minPercent;
+            if ($span >= 5 && $minPercent % 5 === 0 && $maxPercent % 5 === 0) {
+                $candidates = range($minPercent, $maxPercent, 5);
+            } else {
+                $candidates = range($minPercent, $maxPercent, 1);
+            }
+
+            $count = count($candidates);
+            $weights = [];
+            foreach ($candidates as $idx => $val) {
+                // Slightly favor low-to-mid percentages while keeping top prize exciting and reachable
+                $distanceFromMid = abs($idx - ($count - 1) * 0.35);
+                $weights[$idx] = max(10, (int) round(45 - $distanceFromMid * 10));
+            }
+
+            $totalWeight = array_sum($weights);
+            $roll = random_int(1, max(1, $totalWeight));
+            $percent = $candidates[0];
+            foreach ($candidates as $idx => $val) {
+                $roll -= $weights[$idx];
+                if ($roll <= 0) {
+                    $percent = $val;
+                    break;
+                }
             }
         }
 
-        $percent = (int) round($selected->value);
-        $isVip = $percent >= 25;
+        $code = "GIFT{$percent}";
+        $selected = Coupon::query()->updateOrCreate(
+            ['code' => $code],
+            [
+                'type' => CouponType::PERCENT,
+                'value' => $percent,
+                'min_order' => $minOrder,
+                'active' => true,
+                'is_gift_coupon' => true,
+                'gift_weight' => 25,
+                'expires_at' => now()->addYear()->toDateString(),
+                'description' => sprintf('هدية صندوق الخصم — خصم %d%%', $percent),
+            ]
+        );
+
+        $isVip = $mode === 'range' && $percent >= $maxPercent;
 
         return [
             'coupon' => $selected,
-            'expiresAtTimestamp' => now()->addMinutes(30)->getTimestampMs(),
+            'expiresAtTimestamp' => now()->addMinutes($validityMinutes)->getTimestampMs(),
             'badge' => $isVip ? "{$percent}% VIP" : "{$percent}%",
             'vip' => $isVip,
             'title' => match (true) {
-                $percent >= 25 => 'الجائزة الكبرى!',
-                $percent >= 20 => 'خصم VIP فاخر!',
-                $percent >= 15 => 'هدية رائعة لكِ!',
-                default => 'خصم ترحيبي مميز!',
+                $mode === 'fixed' => 'هديتكِ جاهزة!',
+                $percent >= $maxPercent => 'الجائزة الكبرى!',
+                $percent >= ($minPercent + $maxPercent) / 2 => 'خصم VIP مميز!',
+                default => 'هدية رائعة لكِ!',
             },
-            'subtitle' => $selected->description ?: sprintf('خصم %d%% فوري على جميع منتجات وباقات PIOVERA', $percent),
+            'subtitle' => sprintf('خصم %d%% فوري على جميع منتجات وباقات PIOVERA', $percent),
         ];
     }
 
