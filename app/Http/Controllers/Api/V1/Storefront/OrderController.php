@@ -6,6 +6,7 @@ use App\DTOs\Orders\ConfirmDeliveryDTO;
 use App\DTOs\Orders\CreateOrderDTO;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Orders\ConfirmDeliveryRequest;
+use App\Http\Requests\Api\V1\Orders\RefuseDeliveryRequest;
 use App\Http\Requests\Api\V1\Orders\StoreOrderRequest;
 use App\Http\Resources\Api\V1\OrderResource;
 use App\Services\Orders\OrderService;
@@ -68,5 +69,18 @@ class OrderController extends Controller
         $order = $this->orderService->confirmDelivery($identifier, $dto, isAdminAction: false);
 
         return $this->resourceResponse(new OrderResource($order), 'شكراً لكِ! تم تأكيد استلام الطلب بنجاح');
+    }
+
+    public function refuseDelivery(RefuseDeliveryRequest $request, string $identifier): JsonResponse
+    {
+        $validated = $request->validated();
+        $order = $this->orderService->refuseDelivery(
+            identifier: $identifier,
+            reason: (string) $validated['reason'],
+            phoneVerification: $validated['phone'] ?? null,
+            actor: $validated['actor'] ?? 'العميلة (رفض عند الاستلام)',
+        );
+
+        return $this->resourceResponse(new OrderResource($order), 'تم تسجيل رفض استلام الطلب وإبلاغ الإدارة');
     }
 }

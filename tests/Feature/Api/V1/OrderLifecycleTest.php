@@ -212,4 +212,57 @@ class OrderLifecycleTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('errorCode', 'INSUFFICIENT_STOCK');
     }
+
+    public function test_customer_can_refuse_delivery_on_shipped_order_and_restore_stock(): void
+    {
+        $shampooBefore = Product::query()->where('code', 'prod-shampoo')->firstOrFail()->stock;
+        $base64Png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2mEAAAAASUVORK5CYII=';
+
+        $createRes = $this->postJson('/api/v1/store/orders', [
+            'customer' => [
+                'fullName' => 'ندى سمير',
+                'phone' => '01022334455',
+                'governorate' => 'الجيزة',
+                'city' => 'الدقي',
+                'address' => 'شارع التحرير عمارة 12 الدور 3',
+            ],
+            'items' => [
+                ['id' => 'prod-shampoo', 'quantity' => 2, 'isBundle' => false],
+            ],
+            'payment' => [
+                'method' => 'instapay',
+                'senderIdentifier' => 'nada@instapay',
+                'receiptImage' => $base64Png,
+            ],
+        ])->assertCreated();
+
+        $orderCode = $createRes->json('data.orderCode');
+
+        // Cannot refuse while still pending
+        $this->postJson("/api/v1/store/orders/{$orderCode}/refuse-delivery", [
+            'reason' => 'تغيير الرأي عند الاستلام',
+        ])->assertStatus(422);
+
+        // Approve & ship -> deducts 2 from stock
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$orderCode}/ship")
+            ->assertOk();
+
+        $this->assertSame($shampooBefore - 2, Product::query()->where('code', 'prod-shampoo')->firstOrFail()->stock);
+
+        // Customer refuses delivery -> status rejected, stock restored, admin notified
+        $this->postJson("/api/v1/store/orders/{$orderCode}/refuse-delivery", [
+            'reason' => 'الطلب وصل تالفاً أو به مشكلة بالتغليف',
+            'phone' => '01022334455',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.rejectionReason', 'رفض عند الاستلام: الطلب وصل تالفاً أو به مشكلة بالتغليف');
+
+        $this->assertSame($shampooBefore, Product::query()->where('code', 'prod-shampoo')->firstOrFail()->stock);
+        $this->assertDatabaseHas('admin_notifications', [
+            'order_code' => $orderCode,
+            'type' => 'order_rejected',
+        ]);
+    }
 }

@@ -391,6 +391,64 @@ class OrderService
         });
     }
 
+    public function refuseDelivery(
+        int|string $identifier,
+        string $reason,
+        ?string $phoneVerification = null,
+        ?string $actor = null
+    ): Order {
+        return DB::transaction(function () use ($identifier, $reason, $phoneVerification, $actor): Order {
+            $order = $this->findForUpdateOrFail($identifier);
+            $oldStatus = $order->status;
+
+            if (! in_array($oldStatus, [OrderStatus::APPROVED, OrderStatus::SHIPPED], true)) {
+                throw new InvalidOrderTransitionException('يمكن رفض الاستلام فقط للطلبات المؤكدة أو المشحونة');
+            }
+
+            if ($phoneVerification !== null && trim($phoneVerification) !== '') {
+                $cleanInput = preg_replace('/\D+/', '', $phoneVerification) ?? '';
+                $cleanPrimary = preg_replace('/\D+/', '', (string) $order->customer_phone) ?? '';
+                $cleanBackup = preg_replace('/\D+/', '', (string) ($order->customer_backup_phone ?? '')) ?? '';
+                if ($cleanInput !== $cleanPrimary && ($cleanBackup === '' || $cleanInput !== $cleanBackup)) {
+                    throw new BusinessRuleException('رقم الهاتف لا يطابق بيانات هذا الطلب', 'PHONE_VERIFICATION_FAILED');
+                }
+            }
+
+            $cleanReason = trim($reason);
+            $formattedReason = str_starts_with($cleanReason, 'رفض عند الاستلام:')
+                ? $cleanReason
+                : sprintf('رفض عند الاستلام: %s', $cleanReason);
+
+            if ($order->stock_deducted) {
+                $this->productService->restoreStockForOrderItems($order->items);
+            }
+
+            $updated = $this->orders->update($order, [
+                'status' => OrderStatus::REJECTED,
+                'rejection_reason' => $formattedReason,
+                'stock_deducted' => false,
+            ]);
+
+            $this->activityLog->record(new ActivityLogDTO(
+                entity: ActivityEntity::ORDER,
+                action: 'رفض الاستلام من العميلة',
+                summary: sprintf('رفضت العميلة استلام الطلب %s (%s): %s', $updated->order_code, $updated->customer_name, $cleanReason),
+                entityId: $updated->order_code,
+                oldValue: $oldStatus->labelAr(),
+                newValue: OrderStatus::REJECTED->labelAr(),
+                actor: $actor ?: 'العميلة (رفض عند الاستلام)',
+            ));
+
+            $loaded = $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded, $cleanReason): void {
+                $this->notifications->notifyDeliveryRefused($loaded, $cleanReason);
+            });
+
+            return $loaded;
+        });
+    }
+
     public function reject(int|string $identifier, string $reason): Order
     {
         return DB::transaction(function () use ($identifier, $reason): Order {

@@ -80,6 +80,39 @@ class AdminNotificationService
         return $notification;
     }
 
+    public function notifyDeliveryRefused(Order $order, string $reason): AdminNotification
+    {
+        $amount = number_format((float) $order->total, 0);
+
+        $notification = AdminNotification::query()->create([
+            'code' => 'ntf-'.Str::lower(Str::random(10)),
+            'type' => 'order_rejected',
+            'title' => "رفض استلام الطلب {$order->order_code}",
+            'body' => "{$order->customer_name} • {$amount} ج.م — {$reason}",
+            'order_code' => $order->order_code,
+            'meta' => [
+                'orderCode' => $order->order_code,
+                'customerName' => $order->customer_name,
+                'governorate' => $order->governorate,
+                'total' => (float) $order->total,
+                'reason' => $reason,
+            ],
+            'is_read' => false,
+        ]);
+
+        $this->webPush->sendToAll([
+            'id' => $notification->code,
+            'type' => 'order_rejected',
+            'title' => $notification->title,
+            'body' => "{$order->customer_name} — {$reason}",
+            'orderCode' => $order->order_code,
+            'tag' => "piovera-order-{$order->order_code}-refused",
+            'url' => "/?order={$order->order_code}",
+        ]);
+
+        return $notification;
+    }
+
     /**
      * @return array{sent: int, failed: int, total: int}
      */
