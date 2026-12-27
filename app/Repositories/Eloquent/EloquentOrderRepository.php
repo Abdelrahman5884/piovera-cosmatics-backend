@@ -1,0 +1,245 @@
+<?php
+
+namespace App\Repositories\Eloquent;
+
+use App\Domain\Enums\OrderStatus;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Repositories\Contracts\OrderRepositoryInterface;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+
+/**
+ * @extends BaseRepository<Order>
+ */
+class EloquentOrderRepository extends BaseRepository implements OrderRepositoryInterface
+{
+    public function __construct(Order $model)
+    {
+        parent::__construct($model);
+    }
+
+    public function filter(array $filters): Collection|LengthAwarePaginator
+    {
+        $query = $this->model->newQuery()->with('items')->latest('created_at')->latest('id');
+
+        if (! empty($filters['status']) && $filters['status'] !== 'all') {
+            $query->where('status', $filters['status']);
+        }
+
+        if (! empty($filters['payment_method']) && $filters['payment_method'] !== 'all') {
+            $query->where('payment_method', $filters['payment_method']);
+        }
+
+        if (! empty($filters['governorate']) && $filters['governorate'] !== 'all') {
+            $query->where('governorate', $filters['governorate']);
+        }
+
+        if (! empty($filters['date'])) {
+            $query->whereDate('created_at', $filters['date']);
+        }
+
+        if (! empty($filters['from_date'])) {
+            $query->whereDate('created_at', '>=', $filters['from_date']);
+        }
+
+        if (! empty($filters['to_date'])) {
+            $query->whereDate('created_at', '<=', $filters['to_date']);
+        }
+
+        if (! empty($filters['search'])) {
+            $this->applySearchClause($query, (string) $filters['search'], includeSender: true);
+        }
+
+        if (! empty($filters['per_page'])) {
+            return $query->paginate(min(100, max(1, (int) $filters['per_page'])));
+        }
+
+        return $query->get();
+    }
+
+    public function track(?string $query = null, ?string $status = null): Collection
+    {
+        $builder = $this->model->newQuery()->with('items')->latest('created_at')->latest('id');
+
+        if (! empty($status) && $status !== 'all') {
+            $builder->where('status', $status);
+        }
+
+        if ($query !== null && trim($query) !== '') {
+            $this->applySearchClause($builder, $query, includeSender: false);
+        }
+
+        return $builder->get();
+    }
+
+    public function findByIdentifier(int|string $identifier): ?Order
+    {
+        return $this->applyIdentifierQuery($this->model->newQuery()->with('items'), $identifier)->first();
+    }
+
+    public function findByIdentifierForUpdate(int|string $identifier): ?Order
+    {
+        return $this->applyIdentifierQuery($this->model->newQuery()->with('items')->lockForUpdate(), $identifier)->first();
+    }
+
+    public function generateNextOrderCode(): string
+    {
+        $codes = $this->model->newQuery()
+            ->lockForUpdate()
+            ->pluck('order_code');
+
+        $maxNumber = 1000;
+        foreach ($codes as $code) {
+            if (preg_match('/^PV-(\d+)$/i', (string) $code, $matches) === 1) {
+                $maxNumber = max($maxNumber, (int) $matches[1]);
+            }
+        }
+
+        return 'PV-'.($maxNumber + 1);
+    }
+
+    public function getConfirmedOrders(): Collection
+    {
+        return $this->model->newQuery()
+            ->with('items')
+            ->whereIn('status', [
+                OrderStatus::APPROVED->value,
+                OrderStatus::SHIPPED->value,
+                OrderStatus::DELIVERED->value,
+            ])
+            ->latest('created_at')
+            ->get();
+    }
+
+    public function getRecentPending(int $limit = 4): Collection
+    {
+        return $this->model->newQuery()
+            ->with('items')
+            ->where('status', OrderStatus::PENDING->value)
+            ->latest('created_at')
+            ->limit($limit)
+            ->get();
+    }
+
+    public function countByStatus(): array
+    {
+        $rows = $this->model->newQuery()
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status')
+            ->all();
+
+        $counts = [];
+        foreach (OrderStatus::cases() as $status) {
+            $counts[$status->value] = (int) ($rows[$status->value] ?? 0);
+        }
+
+        return $counts;
+    }
+
+    public function sumConfirmedRevenue(): float
+    {
+        return (float) $this->model->newQuery()
+            ->whereIn('status', [
+                OrderStatus::APPROVED->value,
+                OrderStatus::SHIPPED->value,
+                OrderStatus::DELIVERED->value,
+            ])
+            ->sum('total');
+    }
+
+    public function getTopSellingItems(int $limit = 5): array
+    {
+        $confirmedStatuses = [
+            OrderStatus::APPROVED->value,
+            OrderStatus::SHIPPED->value,
+            OrderStatus::DELIVERED->value,
+        ];
+
+        $items = OrderItem::query()
+            ->whereHas('order', fn (Builder $query) => $query->whereIn('status', $confirmedStatuses))
+            ->get();
+
+        $grouped = [];
+        foreach ($items as $item) {
+            $key = $item->item_code ?: ($item->is_bundle ? 'bundle-'.$item->bundle_id : 'prod-'.$item->product_id);
+            if (! isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'id' => (string) $key,
+                    'name' => $item->name,
+                    'image' => $item->image,
+                    'units' => 0,
+                    'revenue' => 0.0,
+                ];
+            }
+            $grouped[$key]['units'] += (int) $item->quantity;
+            $grouped[$key]['revenue'] += (float) $item->line_total;
+        }
+
+        usort($grouped, static fn (array $a, array $b): int => $b['revenue'] <=> $a['revenue']);
+
+        return array_slice(array_values($grouped), 0, $limit);
+    }
+
+    public function getPaymentMethodBreakdown(): array
+    {
+        $rows = $this->model->newQuery()
+            ->selectRaw('payment_method, COUNT(*) as orders_count, SUM(total) as total_amount')
+            ->whereIn('status', [
+                OrderStatus::APPROVED->value,
+                OrderStatus::SHIPPED->value,
+                OrderStatus::DELIVERED->value,
+            ])
+            ->groupBy('payment_method')
+            ->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $method = $row->payment_method instanceof \BackedEnum
+                ? $row->payment_method->value
+                : (string) $row->payment_method;
+
+            $result[$method] = [
+                'count' => (int) $row->orders_count,
+                'total' => round((float) $row->total_amount, 2),
+            ];
+        }
+
+        return $result;
+    }
+
+    private function applyIdentifierQuery(Builder $query, int|string $identifier): Builder
+    {
+        if (is_int($identifier) || ctype_digit((string) $identifier)) {
+            return $query->where('id', (int) $identifier);
+        }
+
+        return $query->whereRaw('UPPER(order_code) = ?', [strtoupper(trim($identifier))]);
+    }
+
+    private function applySearchClause(Builder $query, string $rawQuery, bool $includeSender): void
+    {
+        $clean = trim($rawQuery);
+        $like = '%'.$clean.'%';
+        $digitsOnly = preg_replace('/\D+/', '', $clean) ?? '';
+
+        $query->where(function (Builder $builder) use ($like, $digitsOnly, $includeSender): void {
+            $builder->where('order_code', 'like', $like)
+                ->orWhere('customer_name', 'like', $like)
+                ->orWhere('governorate', 'like', $like)
+                ->orWhere('city', 'like', $like);
+
+            if ($includeSender) {
+                $builder->orWhere('payment_sender_identifier', 'like', $like);
+            }
+
+            if (strlen($digitsOnly) >= 3) {
+                $phoneLike = '%'.$digitsOnly.'%';
+                $builder->orWhere('customer_phone', 'like', $phoneLike)
+                    ->orWhere('customer_backup_phone', 'like', $phoneLike);
+            }
+        });
+    }
+}

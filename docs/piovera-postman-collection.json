@@ -1,0 +1,124 @@
+{
+  "info": {
+    "name": "Piovera Cosmatics — Laravel API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000/api/v1" },
+    { "key": "adminToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Storefront (Public)",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "Store Bootstrap",
+          "request": { "method": "GET", "url": "{{baseUrl}}/store/bootstrap" }
+        },
+        {
+          "name": "List Approved Products",
+          "request": { "method": "GET", "url": "{{baseUrl}}/store/products" }
+        },
+        {
+          "name": "Validate Coupon",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/store/coupons/validate",
+            "body": { "mode": "raw", "raw": "{\"code\":\"PIOVERA10\",\"subtotal\":800}" }
+          }
+        },
+        {
+          "name": "Unbox Gift Coupon",
+          "request": { "method": "POST", "url": "{{baseUrl}}/store/gift-box/unbox" }
+        },
+        {
+          "name": "Track Orders",
+          "request": { "method": "GET", "url": "{{baseUrl}}/store/orders/track?q=PV-1001" }
+        }
+      ]
+    },
+    {
+      "name": "Admin Auth",
+      "item": [
+        {
+          "name": "Admin Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.token) pm.collectionVariables.set('adminToken', res.data.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/auth/login",
+            "body": { "mode": "raw", "raw": "{\"email\":\"admin@piovera.com\",\"password\":\"Piovera@2026\"}" }
+          }
+        },
+        {
+          "name": "Admin Me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Dashboard",
+      "item": [
+        {
+          "name": "Dashboard Overview",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/dashboard/overview"
+          }
+        },
+        {
+          "name": "List Orders",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/orders"
+          }
+        },
+        {
+          "name": "Approve Order PV-1002",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/orders/PV-1002/approve"
+          }
+        },
+        {
+          "name": "Export Approved Orders CSV",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/orders/export"
+          }
+        },
+        {
+          "name": "Activity Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/activity-logs"
+          }
+        }
+      ]
+    }
+  ]
+}
