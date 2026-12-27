@@ -4,7 +4,7 @@ $configuredOrigins = array_values(array_filter(array_map(
     'trim',
     explode(',', (string) env(
         'FRONTEND_URLS',
-        'http://localhost:5173,http://127.0.0.1:5173,https://piovera-cosmatics.vercel.app'
+        'http://localhost:5173,http://127.0.0.1:5173,https://piovera-cosmatics.vercel.app,https://piovera-admin-panel.vercel.app'
     ))
 )));
 
