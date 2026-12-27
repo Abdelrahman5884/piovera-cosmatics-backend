@@ -265,4 +265,73 @@ class OrderLifecycleTest extends TestCase
             'type' => 'order_rejected',
         ]);
     }
+
+    public function test_public_tracking_never_leaks_other_customers_orders(): void
+    {
+        $base64Png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2mEAAAAASUVORK5CYII=';
+
+        $firstOrder = $this->postJson('/api/v1/store/orders', [
+            'customer' => [
+                'fullName' => 'عميلة أولى',
+                'phone' => '01011112222',
+                'governorate' => 'القاهرة',
+                'city' => 'المعادي',
+                'address' => 'شارع 9 عمارة 1',
+            ],
+            'items' => [['id' => 'prod-shampoo', 'quantity' => 1]],
+            'payment' => [
+                'method' => 'instapay',
+                'senderIdentifier' => 'c1@instapay',
+                'receiptImage' => $base64Png,
+            ],
+        ])->assertCreated()->json('data.orderCode');
+
+        $secondOrder = $this->postJson('/api/v1/store/orders', [
+            'customer' => [
+                'fullName' => 'عميلة ثانية',
+                'phone' => '01033334444',
+                'governorate' => 'القاهرة',
+                'city' => 'مدينة نصر',
+                'address' => 'شارع عباس العقاد عمارة 5',
+            ],
+            'items' => [['id' => 'prod-serum', 'quantity' => 1]],
+            'payment' => [
+                'method' => 'instapay',
+                'senderIdentifier' => 'c2@instapay',
+                'receiptImage' => $base64Png,
+            ],
+        ])->assertCreated()->json('data.orderCode');
+
+        // Empty query returns ZERO orders (no public dump)
+        $this->getJson('/api/v1/store/orders/track')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Broad substring like governorate or phone prefix returns ZERO orders
+        $this->getJson('/api/v1/store/orders/track?q=القاهرة')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson('/api/v1/store/orders/track?q=010')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        // Exact order code returns ONLY that customer's order
+        $this->getJson("/api/v1/store/orders/track?q={$firstOrder}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.orderCode', $firstOrder);
+
+        // Saved codes list returns ONLY the requested customer's orders
+        $this->getJson("/api/v1/store/orders/track?codes={$secondOrder}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.orderCode', $secondOrder);
+
+        // Exact customer phone returns ONLY that customer's orders
+        $this->getJson('/api/v1/store/orders/track?q=01011112222')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.orderCode', $firstOrder);
+    }
 }

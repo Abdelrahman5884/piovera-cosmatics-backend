@@ -59,19 +59,67 @@ class EloquentOrderRepository extends BaseRepository implements OrderRepositoryI
         return $query->get();
     }
 
-    public function track(?string $query = null, ?string $status = null): Collection
+    public function track(?string $query = null, ?string $status = null, array $orderCodes = [], array $phones = []): Collection
     {
+        $cleanQuery = $query !== null ? trim($query) : '';
+        $normalizedCodes = array_values(array_unique(array_filter(array_map(
+            static fn (string $c): string => strtoupper(trim($c)),
+            array_slice($orderCodes, 0, 50)
+        ))));
+        $normalizedPhones = array_values(array_unique(array_filter(array_map(
+            fn (string $p): string => $this->normalizePhoneForExactMatch($p),
+            array_slice($phones, 0, 10)
+        ))));
+
+        // Never expose all customers' orders when no identifier is provided
+        if ($cleanQuery === '' && $normalizedCodes === [] && $normalizedPhones === []) {
+            return new Collection();
+        }
+
         $builder = $this->model->newQuery()->with('items')->latest('created_at')->latest('id');
 
         if (! empty($status) && $status !== 'all') {
             $builder->where('status', $status);
         }
 
-        if ($query !== null && trim($query) !== '') {
-            $this->applySearchClause($builder, $query, includeSender: false);
+        if ($cleanQuery !== '') {
+            $upperCode = strtoupper($cleanQuery);
+            $exactPhone = $this->normalizePhoneForExactMatch($cleanQuery);
+
+            $builder->where(function (Builder $q) use ($upperCode, $exactPhone): void {
+                $q->whereRaw('UPPER(order_code) = ?', [$upperCode]);
+
+                if ($exactPhone !== '') {
+                    $q->orWhere('customer_phone', $exactPhone)
+                        ->orWhere('customer_backup_phone', $exactPhone);
+                }
+            });
+        } else {
+            $builder->where(function (Builder $q) use ($normalizedCodes, $normalizedPhones): void {
+                if ($normalizedCodes !== []) {
+                    $placeholders = implode(', ', array_fill(0, count($normalizedCodes), '?'));
+                    $q->whereRaw("UPPER(order_code) IN ({$placeholders})", $normalizedCodes);
+                }
+
+                if ($normalizedPhones !== []) {
+                    $method = $normalizedCodes !== [] ? 'orWhereIn' : 'whereIn';
+                    $q->{$method}('customer_phone', $normalizedPhones)
+                        ->orWhereIn('customer_backup_phone', $normalizedPhones);
+                }
+            });
         }
 
         return $builder->get();
+    }
+
+    private function normalizePhoneForExactMatch(string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if (str_starts_with($digits, '20') && strlen($digits) === 12) {
+            $digits = '0'.substr($digits, 2);
+        }
+
+        return strlen($digits) >= 10 ? $digits : '';
     }
 
     public function findByIdentifier(int|string $identifier): ?Order

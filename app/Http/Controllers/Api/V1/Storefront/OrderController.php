@@ -41,9 +41,25 @@ class OrderController extends Controller
         $query = $request->query('q', $request->query('code'));
         $status = $request->query('status');
 
+        $rawCodes = $request->query('codes');
+        $orderCodes = is_array($rawCodes)
+            ? array_values(array_filter(array_map('strval', $rawCodes)))
+            : (is_string($rawCodes) && trim($rawCodes) !== ''
+                ? array_values(array_filter(array_map('trim', explode(',', $rawCodes))))
+                : []);
+
+        $rawPhones = $request->query('phones');
+        $phones = is_array($rawPhones)
+            ? array_values(array_filter(array_map('strval', $rawPhones)))
+            : (is_string($rawPhones) && trim($rawPhones) !== ''
+                ? array_values(array_filter(array_map('trim', explode(',', $rawPhones))))
+                : []);
+
         $orders = $this->orderService->track(
             query: is_string($query) ? $query : null,
             status: is_string($status) ? $status : null,
+            orderCodes: $orderCodes,
+            phones: $phones,
         );
 
         return $this->paginatedOrCollectionResponse($orders, OrderResource::class, 'تم جلب نتائج تتبع الطلبات');

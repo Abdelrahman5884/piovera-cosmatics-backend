@@ -55,13 +55,15 @@ class OrderService
     }
 
     /**
-     * Public tracking search by order code, phone, name, or governorate.
+     * Public tracking lookup strictly scoped to exact order code, exact customer phone, or saved customer codes/phones.
      *
+     * @param list<string> $orderCodes
+     * @param list<string> $phones
      * @return Collection<int, Order>
      */
-    public function track(?string $query = null, ?string $status = null): Collection
+    public function track(?string $query = null, ?string $status = null, array $orderCodes = [], array $phones = []): Collection
     {
-        return $this->orders->track($query, $status);
+        return $this->orders->track($query, $status, $orderCodes, $phones);
     }
 
     public function findOrFail(int|string $identifier): Order

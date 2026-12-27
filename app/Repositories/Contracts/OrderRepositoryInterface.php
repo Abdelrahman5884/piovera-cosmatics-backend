@@ -18,9 +18,11 @@ interface OrderRepositoryInterface extends BaseRepositoryInterface
     public function filter(array $filters): Collection|LengthAwarePaginator;
 
     /**
+     * @param list<string> $orderCodes
+     * @param list<string> $phones
      * @return Collection<int, Order>
      */
-    public function track(?string $query = null, ?string $status = null): Collection;
+    public function track(?string $query = null, ?string $status = null, array $orderCodes = [], array $phones = []): Collection;
 
     public function findByIdentifier(int|string $identifier): ?Order;
 
