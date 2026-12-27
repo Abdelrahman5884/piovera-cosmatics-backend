@@ -21,6 +21,7 @@ class UpdateProductRequest extends BaseApiRequest
             'full_description' => ['sometimes', 'nullable', 'string', 'max:5000'],
             'price' => ['sometimes', 'numeric', 'min:1'],
             'old_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'cost_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'stock' => ['sometimes', 'integer', 'min:0'],
             'size' => ['sometimes', 'nullable', 'string', 'max:80'],
             'hair_type' => ['sometimes', 'nullable', 'string', 'max:255'],

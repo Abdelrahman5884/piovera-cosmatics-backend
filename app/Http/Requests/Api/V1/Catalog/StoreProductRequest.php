@@ -21,6 +21,7 @@ class StoreProductRequest extends BaseApiRequest
             'full_description' => ['nullable', 'string', 'max:5000'],
             'price' => ['required', 'numeric', 'min:1'],
             'old_price' => ['nullable', 'numeric', 'min:0'],
+            'cost_price' => ['nullable', 'numeric', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
             'size' => ['nullable', 'string', 'max:80'],
             'hair_type' => ['nullable', 'string', 'max:255'],

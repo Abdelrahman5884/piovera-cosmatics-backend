@@ -14,6 +14,7 @@ class UpdateProductPriceRequest extends BaseApiRequest
         return [
             'price' => ['required', 'numeric', 'min:1'],
             'old_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
+            'cost_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
         ];
     }
 

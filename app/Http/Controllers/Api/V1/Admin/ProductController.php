@@ -60,12 +60,16 @@ class ProductController extends Controller
         $validated = $request->validated();
         $hasOldPrice = array_key_exists('old_price', $validated);
         $oldPrice = $hasOldPrice && $validated['old_price'] !== null ? (float) $validated['old_price'] : null;
+        $hasCostPrice = array_key_exists('cost_price', $validated);
+        $costPrice = $hasCostPrice && $validated['cost_price'] !== null ? (float) $validated['cost_price'] : 0.0;
 
         $product = $this->productService->updatePrice(
             identifier: $identifier,
             price: (float) $validated['price'],
             oldPrice: $oldPrice,
             updateOldPrice: $hasOldPrice,
+            costPrice: $costPrice,
+            updateCostPrice: $hasCostPrice,
         );
 
         return $this->resourceResponse(new ProductResource($product), 'تم تحديث السعر وانعكس فوراً في المتجر');

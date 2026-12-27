@@ -32,6 +32,7 @@ class ProductResource extends JsonResource
             'fullDescription' => $this->full_description ?? '',
             'price' => (float) $this->price,
             'oldPrice' => $this->old_price !== null ? (float) $this->old_price : null,
+            'costPrice' => (float) ($this->cost_price ?? 0),
             'stock' => (int) $this->stock,
             'size' => $this->size ?? '',
             'hairType' => $this->hair_type ?? '',

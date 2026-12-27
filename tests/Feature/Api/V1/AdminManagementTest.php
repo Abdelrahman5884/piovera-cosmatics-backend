@@ -239,4 +239,53 @@ class AdminManagementTest extends TestCase
             ->deleteJson("/api/v1/admin/faqs/{$faqId}")
             ->assertOk();
     }
+
+    public function test_admin_can_manage_financial_costs_and_product_unit_cost(): void
+    {
+        // Update product unit cost
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson('/api/v1/admin/products/prod-shampoo', [
+                'costPrice' => 150,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.costPrice', 150);
+
+        // List seeded financial costs
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/admin/costs')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        // Create new cost
+        $create = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/costs', [
+                'title' => 'تصوير إعلاني جديد',
+                'category' => 'ads',
+                'amount' => 350,
+                'date' => '2026-12-27',
+                'isRecurring' => false,
+                'notes' => 'جلسة تصوير للمجموعة',
+            ]);
+
+        $create->assertCreated()
+            ->assertJsonPath('data.title', 'تصوير إعلاني جديد')
+            ->assertJsonPath('data.amount', 350);
+
+        $costCode = $create->json('data.id');
+
+        // Update cost
+        $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/v1/admin/costs/{$costCode}", [
+                'amount' => 400,
+                'isRecurring' => true,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.amount', 400)
+            ->assertJsonPath('data.isRecurring', true);
+
+        // Delete cost
+        $this->actingAs($this->admin, 'sanctum')
+            ->deleteJson("/api/v1/admin/costs/{$costCode}")
+            ->assertOk();
+    }
 }

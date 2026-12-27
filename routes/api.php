@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\CategoryController as AdminCategoryControl
 use App\Http\Controllers\Api\V1\Admin\CouponController as AdminCouponController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\FaqController as AdminFaqController;
+use App\Http\Controllers\Api\V1\Admin\FinancialCostController as AdminFinancialCostController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController as AdminReviewController;
@@ -142,5 +143,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
 
         // Audit Activity Logs
         Route::get('/activity-logs', [AdminActivityLogController::class, 'index']);
+
+        // Financial Costs CRUD
+        Route::get('/costs', [AdminFinancialCostController::class, 'index']);
+        Route::post('/costs', [AdminFinancialCostController::class, 'store']);
+        Route::match(['put', 'patch'], '/costs/{identifier}', [AdminFinancialCostController::class, 'update']);
+        Route::delete('/costs/{identifier}', [AdminFinancialCostController::class, 'destroy']);
     });
 });

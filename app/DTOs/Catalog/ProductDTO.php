@@ -21,6 +21,8 @@ readonly class ProductDTO
         public ?float $price = null,
         public ?float $oldPrice = null,
         public bool $hasOldPrice = false,
+        public ?float $costPrice = null,
+        public bool $hasCostPrice = false,
         public ?int $stock = null,
         public ?string $size = null,
         public ?string $hairType = null,
@@ -45,6 +47,11 @@ readonly class ProductDTO
             ? (float) $data['old_price']
             : null;
 
+        $hasCostPrice = array_key_exists('cost_price', $data);
+        $costPrice = $hasCostPrice && $data['cost_price'] !== null && $data['cost_price'] !== ''
+            ? max(0.0, (float) $data['cost_price'])
+            : 0.0;
+
         $status = null;
         if (array_key_exists('status', $data) && $data['status'] !== null) {
             $status = $data['status'] instanceof ProductStatus
@@ -61,6 +68,8 @@ readonly class ProductDTO
             price: array_key_exists('price', $data) ? (float) $data['price'] : null,
             oldPrice: $oldPrice,
             hasOldPrice: $hasOldPrice,
+            costPrice: $hasCostPrice ? $costPrice : null,
+            hasCostPrice: $hasCostPrice,
             stock: array_key_exists('stock', $data) ? max(0, (int) $data['stock']) : null,
             size: array_key_exists('size', $data) ? trim((string) ($data['size'] ?? '')) : null,
             hairType: array_key_exists('hair_type', $data) ? trim((string) ($data['hair_type'] ?? '')) : null,

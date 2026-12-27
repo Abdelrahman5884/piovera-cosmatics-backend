@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             OrderSeeder::class,
             ReviewSeeder::class,
             FaqSeeder::class,
+            FinancialCostSeeder::class,
             ActivityLogSeeder::class,
         ]);
     }

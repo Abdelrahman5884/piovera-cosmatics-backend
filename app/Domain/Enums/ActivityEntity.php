@@ -13,6 +13,7 @@ enum ActivityEntity: string
     case SHIPPING = 'shipping';
     case REVIEW = 'review';
     case FAQ = 'faq';
+    case FINANCE = 'finance';
     case AUTH = 'auth';
 
     /**

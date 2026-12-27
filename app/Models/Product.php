@@ -25,6 +25,7 @@ class Product extends Model
         'full_description',
         'price',
         'old_price',
+        'cost_price',
         'stock',
         'size',
         'hair_type',
@@ -44,6 +45,7 @@ class Product extends Model
         return [
             'price' => 'float',
             'old_price' => 'float',
+            'cost_price' => 'float',
             'stock' => 'integer',
             'ingredients' => 'array',
             'usage_steps' => 'array',

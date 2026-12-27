@@ -74,6 +74,7 @@ class ProductService
                 'full_description' => $dto->fullDescription ?? '',
                 'price' => $dto->price ?? 0,
                 'old_price' => $dto->oldPrice,
+                'cost_price' => $dto->costPrice ?? 0,
                 'stock' => max(0, $dto->stock ?? 0),
                 'size' => $dto->size ?: '150 مل',
                 'hair_type' => $dto->hairType ?: 'جميع أنواع الشعر',
@@ -105,6 +106,7 @@ class ProductService
         return DB::transaction(function () use ($identifier, $dto): Product {
             $product = $this->findOrFail($identifier);
             $oldPrice = $product->price;
+            $oldCostPrice = (float) ($product->cost_price ?? 0);
             $oldStatus = $product->status;
             $oldName = $product->name;
 
@@ -130,6 +132,9 @@ class ProductService
             }
             if ($dto->hasOldPrice) {
                 $attributes['old_price'] = $dto->oldPrice;
+            }
+            if ($dto->hasCostPrice) {
+                $attributes['cost_price'] = max(0, (float) ($dto->costPrice ?? 0));
             }
             if ($dto->stock !== null) {
                 $attributes['stock'] = max(0, $dto->stock);
@@ -180,6 +185,15 @@ class ProductService
                     oldValue: sprintf('%s ج.م', $oldPrice),
                     newValue: sprintf('%s ج.م', $updated->price),
                 ));
+            } elseif ($dto->hasCostPrice && (float) $updated->cost_price !== $oldCostPrice) {
+                $this->activityLog->record(new ActivityLogDTO(
+                    entity: ActivityEntity::FINANCE,
+                    action: 'تحديث تكلفة منتج',
+                    summary: sprintf('تم تعديل تكلفة القطعة لمنتج "%s"', $oldName),
+                    entityId: $updated->code,
+                    oldValue: sprintf('%s ج.م', $oldCostPrice),
+                    newValue: sprintf('%s ج.م', $updated->cost_price),
+                ));
             } elseif ($dto->status !== null && $dto->status !== $oldStatus) {
                 $this->activityLog->record(new ActivityLogDTO(
                     entity: ActivityEntity::PRODUCT,
@@ -202,12 +216,20 @@ class ProductService
         });
     }
 
-    public function updatePrice(int|string $identifier, float $price, ?float $oldPrice = null, bool $updateOldPrice = false): Product
-    {
+    public function updatePrice(
+        int|string $identifier,
+        float $price,
+        ?float $oldPrice = null,
+        bool $updateOldPrice = false,
+        ?float $costPrice = null,
+        bool $updateCostPrice = false
+    ): Product {
         return $this->update($identifier, new ProductDTO(
             price: $price,
             oldPrice: $oldPrice,
             hasOldPrice: $updateOldPrice,
+            costPrice: $costPrice,
+            hasCostPrice: $updateCostPrice,
         ));
     }
 
