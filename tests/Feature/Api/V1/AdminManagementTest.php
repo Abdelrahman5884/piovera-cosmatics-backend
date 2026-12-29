@@ -348,9 +348,14 @@ class AdminManagementTest extends TestCase
         $this->assertContains('new_order', $types);
         $this->assertContains('order_approved', $types);
 
-        // Test push & mark all read
+        // Test push (normal + alarm mode) & mark all read
         $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/admin/push/test')
+            ->assertOk()
+            ->assertJsonPath('data.sent', 1);
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/push/test', ['mode' => 'alarm'])
             ->assertOk()
             ->assertJsonPath('data.sent', 1);
 

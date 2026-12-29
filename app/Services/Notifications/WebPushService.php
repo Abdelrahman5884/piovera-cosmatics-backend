@@ -197,6 +197,7 @@ class WebPushService
                 'Urgency' => 'high',
                 'Content-Encoding' => $encoding->value,
                 'Content-Type' => 'application/octet-stream',
+                'Content-Length' => (string) strlen($body),
             ],
             $vapidHeaders
         );
@@ -239,7 +240,7 @@ class WebPushService
                     continue;
                 }
 
-                $response = Http::timeout(12)
+                $response = Http::timeout(10)
                     ->withHeaders($prepared['headers'])
                     ->withBody($prepared['body'], 'application/octet-stream')
                     ->post($record->endpoint);
@@ -255,6 +256,7 @@ class WebPushService
                     Log::warning('[Piovera WebPush] Delivery failed', [
                         'status' => $response->status(),
                         'endpoint' => substr($record->endpoint, 0, 80),
+                        'response' => substr((string) $response->body(), 0, 200),
                     ]);
                 }
             } catch (Throwable $e) {

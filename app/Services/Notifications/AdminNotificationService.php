@@ -14,6 +14,11 @@ class AdminNotificationService
     ) {
     }
 
+    private function unreadCount(): int
+    {
+        return AdminNotification::query()->where('is_read', false)->count();
+    }
+
     public function notifyNewOrder(Order $order): AdminNotification
     {
         $amount = number_format((float) $order->total, 0);
@@ -38,10 +43,18 @@ class AdminNotificationService
         $this->webPush->sendToAll([
             'id' => $notification->code,
             'type' => 'new_order',
-            'title' => $notification->title,
-            'body' => "{$order->customer_name} — {$amount} ج.م ({$order->governorate})",
+            'isAlarm' => true,
+            'alarmDurationSec' => 60,
+            'unreadCount' => $this->unreadCount(),
+            'title' => "🔔 {$notification->title}",
+            'body' => "{$order->customer_name} • {$amount} ج.م • {$method} ({$order->governorate})",
             'orderCode' => $order->order_code,
-            'tag' => "piovera-order-{$order->order_code}-new",
+            'customerName' => $order->customer_name,
+            'governorate' => $order->governorate,
+            'total' => (float) $order->total,
+            'paymentMethod' => $method,
+            'createdAt' => $notification->created_at?->toISOString() ?? now()->toISOString(),
+            'tag' => "piovera-ntf-{$notification->code}",
             'url' => "/?order={$order->order_code}",
         ]);
 
@@ -73,10 +86,19 @@ class AdminNotificationService
         $this->webPush->sendToAll([
             'id' => $notification->code,
             'type' => 'new_order',
-            'title' => $notification->title,
+            'isAlarm' => true,
+            'alarmDurationSec' => 60,
+            'unreadCount' => $this->unreadCount(),
+            'title' => "🔔 {$notification->title}",
             'body' => "{$order->customer_name} — +{$addedFormatted} ج.م (إيصال جديد للمراجعة)",
             'orderCode' => $order->order_code,
-            'tag' => "piovera-order-{$order->order_code}-addon-".time(),
+            'customerName' => $order->customer_name,
+            'governorate' => $order->governorate,
+            'total' => (float) $order->total,
+            'addedAmount' => $addedAmount,
+            'itemsSummary' => $itemsSummary,
+            'createdAt' => $notification->created_at?->toISOString() ?? now()->toISOString(),
+            'tag' => "piovera-ntf-{$notification->code}",
             'url' => "/?order={$order->order_code}",
         ]);
 
@@ -105,10 +127,13 @@ class AdminNotificationService
         $this->webPush->sendToAll([
             'id' => $notification->code,
             'type' => 'order_approved',
+            'isAlarm' => false,
+            'unreadCount' => $this->unreadCount(),
             'title' => $notification->title,
             'body' => "{$order->customer_name} — {$amount} ج.م ({$order->governorate})",
             'orderCode' => $order->order_code,
-            'tag' => "piovera-order-{$order->order_code}-approved",
+            'createdAt' => $notification->created_at?->toISOString() ?? now()->toISOString(),
+            'tag' => "piovera-ntf-{$notification->code}",
             'url' => "/?order={$order->order_code}",
         ]);
 
@@ -138,10 +163,13 @@ class AdminNotificationService
         $this->webPush->sendToAll([
             'id' => $notification->code,
             'type' => 'order_rejected',
+            'isAlarm' => false,
+            'unreadCount' => $this->unreadCount(),
             'title' => $notification->title,
             'body' => "{$order->customer_name} — {$reason}",
             'orderCode' => $order->order_code,
-            'tag' => "piovera-order-{$order->order_code}-refused",
+            'createdAt' => $notification->created_at?->toISOString() ?? now()->toISOString(),
+            'tag' => "piovera-ntf-{$notification->code}",
             'url' => "/?order={$order->order_code}",
         ]);
 
@@ -151,14 +179,22 @@ class AdminNotificationService
     /**
      * @return array{sent: int, failed: int, total: int}
      */
-    public function sendTestPush(): array
+    public function sendTestPush(bool $asAlarm = false): array
     {
+        $id = ($asAlarm ? 'test-alarm-' : 'test-').Str::lower(Str::random(6));
+
         return $this->webPush->sendToAll([
-            'id' => 'test-'.Str::lower(Str::random(6)),
-            'type' => 'test',
-            'title' => 'Piovera',
-            'body' => 'إشعار تجريبي — تنبيهات الطلبات مفعّلة على هذا الجهاز',
-            'tag' => 'piovera-test-push',
+            'id' => $id,
+            'type' => $asAlarm ? 'test_alarm' : 'test',
+            'isAlarm' => $asAlarm,
+            'alarmDurationSec' => $asAlarm ? 60 : 0,
+            'unreadCount' => $this->unreadCount(),
+            'title' => $asAlarm ? '🔔 تجربة إنذار طلب جديد — Piovera' : 'Piovera — إشعارات الجهاز',
+            'body' => $asAlarm
+                ? 'هكذا يعمل إنذار الطلبات الجديدة على جهازك ويستمر لمدة دقيقة حتى ترد'
+                : 'إشعار تجريبي — إشعارات الجهاز مفعّلة وتظهر خارج التطبيق بنجاح',
+            'createdAt' => now()->toISOString(),
+            'tag' => "piovera-{$id}",
             'url' => '/',
         ]);
     }

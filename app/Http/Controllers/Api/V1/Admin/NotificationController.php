@@ -132,11 +132,15 @@ class NotificationController extends Controller
         ], 'تم إيقاف إشعارات هذا الجهاز');
     }
 
-    public function sendTest(): JsonResponse
+    public function sendTest(Request $request): JsonResponse
     {
-        $result = $this->notificationService->sendTestPush();
+        $asAlarm = $request->input('mode') === 'alarm';
+        $result = $this->notificationService->sendTestPush($asAlarm);
 
-        return $this->successResponse($result, 'تم إرسال إشعار تجريبي للأجهزة المفعّلة');
+        return $this->successResponse(
+            $result,
+            $asAlarm ? 'تم إرسال إنذار تجريبي للأجهزة المفعّلة' : 'تم إرسال إشعار تجريبي للأجهزة المفعّلة'
+        );
     }
 
     private function findOrFail(string $identifier): AdminNotification
