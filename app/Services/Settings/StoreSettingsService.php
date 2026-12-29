@@ -61,15 +61,30 @@ class StoreSettingsService
     {
         $zones = $this->shippingZones->allOrdered($onlyActiveZones);
 
+        $legacyHandle = 'piovera.cosmatics@instapay';
+        $legacyLink = 'https://ipn.eg/S/piovera.cosmatics/instapay';
+        $legacyNumber = '01028491560';
+
+        $rawHandle = (string) $this->settings->getValue('instapay_handle', '');
+        $rawNumber = (string) $this->settings->getValue('instapay_number', '');
+        $rawLink = (string) $this->settings->getValue('instapay_link', '');
+
+        $isLegacyInstaPay = $rawHandle === '' || $rawHandle === $legacyHandle;
+        $instaPayHandle = $isLegacyInstaPay ? 'mon33em2025@instapay' : $rawHandle;
+        $instaPayLink = ($rawLink === $legacyLink || ($isLegacyInstaPay && $rawLink === ''))
+            ? 'https://ipn.eg/S/mon33em2025/instapay/5gD3sZ'
+            : $rawLink;
+        $instaPayNumber = ($isLegacyInstaPay && $rawNumber === $legacyNumber) ? '' : $rawNumber;
+
         return [
             'freeShippingThreshold' => (float) $this->settings->getValue('free_shipping_threshold', 1200),
             'payment' => [
                 'vodafoneCashNumber' => (string) $this->settings->getValue('vodafone_cash_number', ''),
                 'vodafoneCashName' => (string) $this->settings->getValue('vodafone_cash_name', ''),
-                'instaPayHandle' => (string) $this->settings->getValue('instapay_handle', ''),
-                'instaPayNumber' => (string) $this->settings->getValue('instapay_number', ''),
+                'instaPayHandle' => $instaPayHandle,
+                'instaPayNumber' => $instaPayNumber,
                 'instaPayName' => (string) $this->settings->getValue('instapay_name', ''),
-                'instaPayLink' => (string) $this->settings->getValue('instapay_link', ''),
+                'instaPayLink' => $instaPayLink,
             ],
             'giftBox' => $this->getGiftBoxSettings(),
             'shippingZones' => $zones->map(static fn ($zone): array => [

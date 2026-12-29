@@ -34,7 +34,8 @@ class StorefrontApiTest extends TestCase
             ->assertJsonCount(4, 'data.reviews')
             ->assertJsonCount(4, 'data.faqs')
             ->assertJsonPath('data.settings.freeShippingThreshold', 1200)
-            ->assertJsonPath('data.settings.payment.instaPayHandle', 'piovera.cosmatics@instapay')
+            ->assertJsonPath('data.settings.payment.instaPayHandle', 'mon33em2025@instapay')
+            ->assertJsonPath('data.settings.payment.instaPayLink', 'https://ipn.eg/S/mon33em2025/instapay/5gD3sZ')
             ->assertJsonCount(24, 'data.settings.shippingZones');
     }
 

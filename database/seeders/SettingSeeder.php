@@ -13,10 +13,10 @@ class SettingSeeder extends Seeder
             ['group' => 'shipping', 'key' => 'free_shipping_threshold', 'value' => '1200', 'type' => 'float'],
             ['group' => 'payment', 'key' => 'vodafone_cash_number', 'value' => '01028491560', 'type' => 'string'],
             ['group' => 'payment', 'key' => 'vodafone_cash_name', 'value' => 'PIOVERA — محفظة بيوفيرا', 'type' => 'string'],
-            ['group' => 'payment', 'key' => 'instapay_handle', 'value' => 'piovera.cosmatics@instapay', 'type' => 'string'],
-            ['group' => 'payment', 'key' => 'instapay_number', 'value' => '01028491560', 'type' => 'string'],
+            ['group' => 'payment', 'key' => 'instapay_handle', 'value' => 'mon33em2025@instapay', 'type' => 'string'],
+            ['group' => 'payment', 'key' => 'instapay_number', 'value' => '', 'type' => 'string'],
             ['group' => 'payment', 'key' => 'instapay_name', 'value' => 'PIOVERA Maison de Soin', 'type' => 'string'],
-            ['group' => 'payment', 'key' => 'instapay_link', 'value' => 'https://ipn.eg/S/piovera.cosmatics/instapay', 'type' => 'string'],
+            ['group' => 'payment', 'key' => 'instapay_link', 'value' => 'https://ipn.eg/S/mon33em2025/instapay/5gD3sZ', 'type' => 'string'],
         ];
 
         foreach ($settings as $setting) {
