@@ -28,6 +28,7 @@ use App\Services\Notifications\AdminNotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class OrderService
 {
@@ -207,7 +208,7 @@ class OrderService
 
             $orderCode = $this->orders->generateNextOrderCode();
 
-            $order = $this->orders->create([
+            $orderAttributes = [
                 'order_code' => $orderCode,
                 'status' => OrderStatus::PENDING,
                 'stock_deducted' => false,
@@ -229,7 +230,13 @@ class OrderService
                 'payment_sender_identifier' => $dto->senderIdentifier,
                 'payment_receipt_path' => $storedReceipt['path'],
                 'payment_receipt_name' => $storedReceipt['name'],
-            ]);
+            ];
+
+            if ($this->hasDeliveryConfirmationCodeColumn()) {
+                $orderAttributes['delivery_confirmation_code'] = Order::generateDeliveryConfirmationCode();
+            }
+
+            $order = $this->orders->create($orderAttributes);
 
             foreach ($preparedItems as $itemAttributes) {
                 $order->items()->create($itemAttributes);
@@ -345,13 +352,47 @@ class OrderService
                     throw new InvalidOrderTransitionException('يمكن تأكيد الاستلام فقط للطلبات المؤكدة أو المشحونة');
                 }
 
-                if ($dto->phoneVerification !== null && trim($dto->phoneVerification) !== '') {
+                $rawVerificationInput = trim((string) ($dto->scannedCode ?? $dto->confirmationCode ?? ''));
+                $expectedCode = strtoupper($order->resolveDeliveryConfirmationCode());
+
+                if ($rawVerificationInput !== '') {
+                    $parsed = $this->parseDeliveryVerificationInput($rawVerificationInput);
+                    $expectedOrderCode = strtoupper(trim((string) $order->order_code));
+
+                    if ($parsed['orderCode'] !== null && $parsed['orderCode'] !== $expectedOrderCode) {
+                        throw new BusinessRuleException(
+                            'هذا الباركود يخص طلباً آخر ولا يطابق هذا الطلب',
+                            'BARCODE_ORDER_MISMATCH'
+                        );
+                    }
+
+                    $candidateCode = strtoupper(trim((string) ($parsed['confirmationCode'] ?? '')));
+
+                    if ($expectedCode !== '') {
+                        if ($candidateCode === '' || ! hash_equals($expectedCode, $candidateCode)) {
+                            throw new BusinessRuleException(
+                                'كود تأكيد الاستلام أو الباركود غير صحيح، يرجى التأكد من الفاتورة',
+                                'INVALID_CONFIRMATION_CODE'
+                            );
+                        }
+                    } elseif ($parsed['orderCode'] !== $expectedOrderCode) {
+                        throw new BusinessRuleException(
+                            'كود تأكيد الاستلام أو الباركود غير صحيح',
+                            'INVALID_CONFIRMATION_CODE'
+                        );
+                    }
+                } elseif ($dto->phoneVerification !== null && trim($dto->phoneVerification) !== '') {
                     $cleanInput = preg_replace('/\D+/', '', $dto->phoneVerification) ?? '';
                     $cleanPrimary = preg_replace('/\D+/', '', (string) $order->customer_phone) ?? '';
                     $cleanBackup = preg_replace('/\D+/', '', (string) ($order->customer_backup_phone ?? '')) ?? '';
                     if ($cleanInput !== $cleanPrimary && ($cleanBackup === '' || $cleanInput !== $cleanBackup)) {
                         throw new BusinessRuleException('رقم الهاتف لا يطابق بيانات هذا الطلب', 'PHONE_VERIFICATION_FAILED');
                     }
+                } else {
+                    throw new BusinessRuleException(
+                        'يرجى مسح باركود الفاتورة أو إدخال كود تأكيد الاستلام',
+                        'CONFIRMATION_CODE_REQUIRED'
+                    );
                 }
             }
 
@@ -372,11 +413,16 @@ class OrderService
                 'delivery_note' => $cleanNote !== '' ? $cleanNote : null,
             ]);
 
+            $methodSuffix = match ($dto->verificationMethod) {
+                'barcode_scan' => ' [مسح الباركود]',
+                'manual_code' => ' [كود التأكيد]',
+                default => '',
+            };
             $noteSuffix = $cleanNote ? sprintf(' — "%s"', $cleanNote) : '';
             $this->activityLog->record(new ActivityLogDTO(
                 entity: ActivityEntity::ORDER,
                 action: 'تأكيد استلام الطلب',
-                summary: sprintf('تم تأكيد استلام الطلب %s (%s)%s', $updated->order_code, $updated->customer_name, $noteSuffix),
+                summary: sprintf('تم تأكيد استلام الطلب %s (%s)%s%s', $updated->order_code, $updated->customer_name, $methodSuffix, $noteSuffix),
                 entityId: $updated->order_code,
                 oldValue: $oldStatus->labelAr(),
                 newValue: OrderStatus::DELIVERED->labelAr(),
@@ -557,6 +603,20 @@ class OrderService
         ];
     }
 
+    private function hasDeliveryConfirmationCodeColumn(): bool
+    {
+        static $cached = null;
+        if ($cached === null || app()->runningUnitTests()) {
+            try {
+                $cached = Schema::hasColumn('orders', 'delivery_confirmation_code');
+            } catch (\Throwable) {
+                $cached = false;
+            }
+        }
+
+        return $cached;
+    }
+
     private function findForUpdateOrFail(int|string $identifier): Order
     {
         $order = $this->orders->findByIdentifierForUpdate($identifier);
@@ -565,5 +625,65 @@ class OrderService
         }
 
         return $order;
+    }
+
+    /**
+     * Parse raw barcode, QR URL, or manual confirmation code input.
+     * Supports:
+     * - "482916"
+     * - "PV-1001-482916" / "PV-1001|482916" / "PV-1001:482916"
+     * - "https://.../track?code=PV-1001&verify=482916"
+     *
+     * @return array{orderCode: ?string, confirmationCode: ?string}
+     */
+    private function parseDeliveryVerificationInput(string $raw): array
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return ['orderCode' => null, 'confirmationCode' => null];
+        }
+
+        // URL format (QR code scan)
+        if (str_contains($trimmed, '://') || str_contains($trimmed, 'code=') || str_contains($trimmed, 'verify=')) {
+            $queryString = parse_url($trimmed, PHP_URL_QUERY);
+            if (is_string($queryString) && $queryString !== '') {
+                parse_str($queryString, $params);
+                $orderCode = isset($params['code']) ? strtoupper(trim((string) $params['code'])) : null;
+                $verify = isset($params['verify'])
+                    ? strtoupper(trim((string) $params['verify']))
+                    : (isset($params['token']) ? strtoupper(trim((string) $params['token'])) : null);
+
+                return [
+                    'orderCode' => $orderCode !== '' ? $orderCode : null,
+                    'confirmationCode' => $verify !== '' ? $verify : null,
+                ];
+            }
+        }
+
+        $upper = strtoupper($trimmed);
+
+        // Structured barcode format: PV-1001-482916, PV-1001|482916, PV-1001:482916, INV-PV-1001-482916
+        if (preg_match('/^(?:INV-)?(PV-\d+)[\-\|:\/]([A-Z0-9]{4,16})$/', $upper, $matches) === 1) {
+            return [
+                'orderCode' => $matches[1],
+                'confirmationCode' => $matches[2],
+            ];
+        }
+
+        // Plain order code only (PV-1001 or INV-PV-1001)
+        if (preg_match('/^(?:INV-)?(PV-\d+)$/', $upper, $matches) === 1) {
+            return [
+                'orderCode' => $matches[1],
+                'confirmationCode' => null,
+            ];
+        }
+
+        // Plain confirmation code (e.g., 6 digits like 482916, strip spaces/dashes)
+        $cleanCode = preg_replace('/[\s\-]+/', '', $upper) ?? $upper;
+
+        return [
+            'orderCode' => null,
+            'confirmationCode' => $cleanCode !== '' ? $cleanCode : null,
+        ];
     }
 }

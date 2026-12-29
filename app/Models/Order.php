@@ -15,6 +15,7 @@ class Order extends Model
 
     protected $fillable = [
         'order_code',
+        'delivery_confirmation_code',
         'status',
         'rejection_reason',
         'stock_deducted',
@@ -73,5 +74,30 @@ class Order extends Model
     public function coupon(): BelongsTo
     {
         return $this->belongsTo(Coupon::class);
+    }
+
+    public static function generateDeliveryConfirmationCode(): string
+    {
+        return str_pad((string) random_int(100000, 999999), 6, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Resolve the order's 6-digit delivery confirmation code.
+     * Uses the persisted DB column when present, or a server-secret HMAC fallback
+     * so deployments remain zero-downtime even before migrations run.
+     */
+    public function resolveDeliveryConfirmationCode(): string
+    {
+        $stored = trim((string) ($this->attributes['delivery_confirmation_code'] ?? ''));
+        if ($stored !== '') {
+            return $stored;
+        }
+
+        $secret = (string) config('app.key', 'piovera-delivery-code');
+        $payload = strtoupper(trim((string) $this->order_code)).'|'.(string) ($this->id ?? '0');
+        $hashHex = substr(hash_hmac('sha256', $payload, $secret), 0, 8);
+        $num = (hexdec($hashHex) % 900000) + 100000;
+
+        return str_pad((string) $num, 6, '0', STR_PAD_LEFT);
     }
 }

@@ -334,4 +334,76 @@ class OrderLifecycleTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.orderCode', $firstOrder);
     }
+
+    public function test_delivery_confirmation_supports_invoice_barcode_and_confirmation_code(): void
+    {
+        $base64Png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2mEAAAAASUVORK5CYII=';
+
+        $createRes = $this->postJson('/api/v1/store/orders', [
+            'customer' => [
+                'fullName' => 'مريم طارق',
+                'phone' => '01099881122',
+                'governorate' => 'القاهرة',
+                'city' => 'الزمالك',
+                'address' => 'شارع 26 يوليو عمارة 10 الدور 5',
+            ],
+            'items' => [['id' => 'prod-shampoo', 'quantity' => 1]],
+            'payment' => [
+                'method' => 'instapay',
+                'senderIdentifier' => 'mariam@instapay',
+                'receiptImage' => $base64Png,
+            ],
+        ])->assertCreated();
+
+        $orderCode = $createRes->json('data.orderCode');
+
+        // Public track hides the secret confirmation code before delivery
+        $this->getJson("/api/v1/store/orders/track?q={$orderCode}")
+            ->assertOk()
+            ->assertJsonPath('data.0.deliveryConfirmationCode', null)
+            ->assertJsonPath('data.0.requiresConfirmationCode', true);
+
+        // Admin receives the 6-digit delivery confirmation code & barcode value for printing the invoice
+        $adminOrderRes = $this->actingAs($this->admin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$orderCode}/ship")
+            ->assertOk();
+
+        $confirmationCode = $adminOrderRes->json('data.deliveryConfirmationCode');
+        $barcodeValue = $adminOrderRes->json('data.barcodeValue');
+
+        $this->assertMatchesRegularExpression('/^\d{6}$/', (string) $confirmationCode);
+        $this->assertSame("{$orderCode}-{$confirmationCode}", $barcodeValue);
+
+        // Wrong confirmation code is rejected
+        $this->postJson("/api/v1/store/orders/{$orderCode}/confirm-delivery", [
+            'confirmationCode' => '000000',
+            'verificationMethod' => 'manual_code',
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('errorCode', 'INVALID_CONFIRMATION_CODE');
+
+        // Missing both code and phone is rejected
+        $this->postJson("/api/v1/store/orders/{$orderCode}/confirm-delivery", [
+            'rating' => 5,
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('errorCode', 'CONFIRMATION_CODE_REQUIRED');
+
+        // Tracking by full scanned barcode finds the order
+        $this->getJson("/api/v1/store/orders/track?q={$barcodeValue}")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.orderCode', $orderCode);
+
+        // Scanning the full invoice barcode confirms delivery
+        $this->postJson("/api/v1/store/orders/{$orderCode}/confirm-delivery", [
+            'scannedCode' => $barcodeValue,
+            'verificationMethod' => 'barcode_scan',
+            'rating' => 5,
+            'note' => 'تم التأكيد عبر مسح باركود الفاتورة',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'delivered')
+            ->assertJsonPath('data.deliveryConfirmationCode', $confirmationCode);
+    }
 }

@@ -80,6 +80,9 @@ class OrderController extends Controller
             note: $validated['note'] ?? null,
             actor: $validated['actor'] ?? 'العميلة (تأكيد استلام)',
             phoneVerification: $validated['phone'] ?? null,
+            confirmationCode: $validated['confirmationCode'] ?? $validated['confirmation_code'] ?? null,
+            scannedCode: $validated['scannedCode'] ?? $validated['scanned_code'] ?? null,
+            verificationMethod: $validated['verificationMethod'] ?? $validated['verification_method'] ?? null,
         );
 
         $order = $this->orderService->confirmDelivery($identifier, $dto, isAdminAction: false);

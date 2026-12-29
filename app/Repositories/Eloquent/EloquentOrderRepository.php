@@ -84,6 +84,9 @@ class EloquentOrderRepository extends BaseRepository implements OrderRepositoryI
 
         if ($cleanQuery !== '') {
             $upperCode = strtoupper($cleanQuery);
+            if (preg_match('/^(?:INV-)?(PV-\d+)(?:[\-\|:\/][A-Z0-9]+)?$/', $upperCode, $codeMatch) === 1) {
+                $upperCode = $codeMatch[1];
+            }
             $exactPhone = $this->normalizePhoneForExactMatch($cleanQuery);
 
             $builder->where(function (Builder $q) use ($upperCode, $exactPhone): void {
