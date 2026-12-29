@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Storefront;
 use App\DTOs\Orders\ConfirmDeliveryDTO;
 use App\DTOs\Orders\CreateOrderDTO;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Orders\AddOrderItemsRequest;
 use App\Http\Requests\Api\V1\Orders\ConfirmDeliveryRequest;
 use App\Http\Requests\Api\V1\Orders\RefuseDeliveryRequest;
 use App\Http\Requests\Api\V1\Orders\StoreOrderRequest;
@@ -70,6 +71,17 @@ class OrderController extends Controller
         $order = $this->orderService->findOrFail($identifier);
 
         return $this->resourceResponse(new OrderResource($order), 'تم جلب تفاصيل الطلب بنجاح');
+    }
+
+    public function addItems(AddOrderItemsRequest $request, string $identifier): JsonResponse
+    {
+        $receiptFile = $request->file('receipt_file') ?? $request->file('payment.receipt_file');
+        $order = $this->orderService->addItems($identifier, $request->validated(), $receiptFile);
+
+        return $this->resourceResponse(
+            new OrderResource($order),
+            sprintf('تمت إضافة المنتجات وإرسال الإيصال الجديد على الطلب %s بنجاح', $order->order_code)
+        );
     }
 
     public function confirmDelivery(ConfirmDeliveryRequest $request, string $identifier): JsonResponse

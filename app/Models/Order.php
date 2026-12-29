@@ -38,6 +38,7 @@ class Order extends Model
         'payment_sender_identifier',
         'payment_receipt_path',
         'payment_receipt_name',
+        'additional_payments',
         'approved_at',
         'shipped_at',
         'delivered_at',
@@ -59,6 +60,7 @@ class Order extends Model
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
             'delivery_rating' => 'integer',
+            'additional_payments' => 'array',
         ];
     }
 

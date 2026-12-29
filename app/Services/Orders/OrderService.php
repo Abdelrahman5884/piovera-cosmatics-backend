@@ -28,8 +28,10 @@ use App\Services\Media\MediaStorageService;
 use App\Services\Notifications\AdminNotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 class OrderService
 {
@@ -265,6 +267,242 @@ class OrderService
             });
 
             return $created;
+        });
+    }
+
+    /**
+     * Add additional items and a new payment transfer receipt onto an existing pending or approved order,
+     * preserving the customer's existing shipping details and original payment receipt.
+     *
+     * @param array<string, mixed> $data
+     */
+    public function addItems(int|string $identifier, array $data, ?UploadedFile $receiptFile = null): Order
+    {
+        $rawItems = is_array($data['items'] ?? null) ? $data['items'] : [];
+        if ($rawItems === []) {
+            throw new BusinessRuleException('يرجى اختيار منتج واحد على الأقل لإضافته للطلب', 'EMPTY_ADDON_ITEMS');
+        }
+
+        return DB::transaction(function () use ($identifier, $data, $rawItems, $receiptFile): Order {
+            $order = $this->findForUpdateOrFail($identifier);
+            $oldStatus = $order->status;
+
+            if (! in_array($oldStatus, [OrderStatus::PENDING, OrderStatus::APPROVED], true)) {
+                throw new InvalidOrderTransitionException(
+                    'يمكن إضافة منتجات فقط للطلبات التي ما زالت قيد المراجعة أو تم تأكيدها قبل الشحن'
+                );
+            }
+
+            // Verify phone matches the order's customer phone
+            $cleanInputPhone = $this->normalizePhoneDigits((string) ($data['phone'] ?? ''));
+            $cleanPrimary = $this->normalizePhoneDigits((string) $order->customer_phone);
+            $cleanBackup = $this->normalizePhoneDigits((string) ($order->customer_backup_phone ?? ''));
+            if (
+                $cleanInputPhone === '' ||
+                ($cleanInputPhone !== $cleanPrimary && ($cleanBackup === '' || $cleanInputPhone !== $cleanBackup))
+            ) {
+                throw new BusinessRuleException('رقم الهاتف لا يطابق بيانات هذا الطلب', 'PHONE_VERIFICATION_FAILED');
+            }
+
+            // Resolve & price newly added products/bundles
+            $preparedNewItems = [];
+            $addedSubtotal = 0.0;
+            $requiredStockByProductId = [];
+
+            foreach ($rawItems as $itemInput) {
+                $itemIdentifier = $itemInput['id'] ?? $itemInput['product_id'] ?? $itemInput['bundle_id'];
+                $qty = max(1, (int) ($itemInput['quantity'] ?? 1));
+                $isBundle = (bool) ($itemInput['is_bundle'] ?? false);
+
+                $bundle = null;
+                $product = null;
+
+                if ($isBundle) {
+                    $bundle = $this->bundles->findByIdentifier($itemIdentifier);
+                } else {
+                    $product = $this->products->findByIdentifier($itemIdentifier);
+                    if (! $product) {
+                        $bundle = $this->bundles->findByIdentifier($itemIdentifier);
+                    }
+                }
+
+                if ($bundle) {
+                    if (! $bundle->is_active) {
+                        throw new BusinessRuleException(sprintf('الباقة "%s" غير متاحة حالياً', $bundle->name), 'BUNDLE_UNAVAILABLE');
+                    }
+
+                    $bundleProductIds = $bundle->products->pluck('id')->all();
+                    foreach ($bundle->products as $bundleProduct) {
+                        $pivotQty = (int) ($bundleProduct->pivot->quantity ?? 1);
+                        $requiredStockByProductId[$bundleProduct->id] =
+                            ($requiredStockByProductId[$bundleProduct->id] ?? 0) + ($qty * $pivotQty);
+                    }
+
+                    $lineTotal = round($bundle->price * $qty, 2);
+                    $addedSubtotal += $lineTotal;
+
+                    $preparedNewItems[] = [
+                        'product_id' => null,
+                        'bundle_id' => $bundle->id,
+                        'item_code' => $bundle->code,
+                        'name' => $bundle->name,
+                        'unit_price' => $bundle->price,
+                        'quantity' => $qty,
+                        'line_total' => $lineTotal,
+                        'image' => $bundle->image,
+                        'is_bundle' => true,
+                        'bundle_product_ids' => $bundleProductIds,
+                    ];
+
+                    continue;
+                }
+
+                if (! $product) {
+                    throw new ResourceNotFoundException(sprintf('المنتج (%s) غير موجود', (string) $itemIdentifier));
+                }
+
+                if ($product->status !== ProductStatus::APPROVED) {
+                    throw new BusinessRuleException(sprintf('المنتج "%s" غير متاح للشراء حالياً', $product->name), 'PRODUCT_UNAVAILABLE');
+                }
+
+                $requiredStockByProductId[$product->id] = ($requiredStockByProductId[$product->id] ?? 0) + $qty;
+
+                $lineTotal = round($product->price * $qty, 2);
+                $addedSubtotal += $lineTotal;
+
+                $preparedNewItems[] = [
+                    'product_id' => $product->id,
+                    'bundle_id' => null,
+                    'item_code' => $product->code,
+                    'name' => $product->name,
+                    'unit_price' => $product->price,
+                    'quantity' => $qty,
+                    'line_total' => $lineTotal,
+                    'image' => $product->image,
+                    'is_bundle' => false,
+                    'bundle_product_ids' => [],
+                ];
+            }
+
+            // Validate stock availability for the newly added quantities
+            if ($requiredStockByProductId !== []) {
+                $productsMap = $this->products->findManyForUpdate(array_keys($requiredStockByProductId))->keyBy('id');
+                foreach ($requiredStockByProductId as $productId => $neededQty) {
+                    /** @var Product|null $productModel */
+                    $productModel = $productsMap->get($productId);
+                    if (! $productModel || $productModel->stock < $neededQty) {
+                        $name = $productModel?->name ?? 'المنتج';
+                        $available = $productModel?->stock ?? 0;
+                        throw new InsufficientStockException(
+                            sprintf('الكمية المطلوبة من "%s" غير متوفرة حالياً (المتاح: %d)', $name, $available),
+                            ['product_id' => $productId, 'available' => $available, 'requested' => $neededQty]
+                        );
+                    }
+                }
+            }
+
+            // Store the new transfer payment screenshot
+            $paymentData = is_array($data['payment'] ?? null) ? $data['payment'] : [];
+            $paymentMethod = PaymentMethod::from((string) $paymentData['method']);
+            $senderIdentifier = trim((string) $paymentData['sender_identifier']);
+            $receiptImage = isset($paymentData['receipt_image']) && is_string($paymentData['receipt_image'])
+                ? $paymentData['receipt_image']
+                : null;
+            $receiptName = isset($paymentData['receipt_name']) ? (string) $paymentData['receipt_name'] : null;
+
+            $storedReceipt = $this->mediaStorage->storeImage(
+                $receiptFile,
+                $receiptImage,
+                'receipts',
+                $receiptName
+            );
+
+            // If stock was previously deducted on approval, restore existing items' stock so re-approval deducts full order cleanly once
+            if ($order->stock_deducted) {
+                $this->productService->restoreStockForOrderItems($order->items);
+            }
+
+            // Merge or append new items to the order
+            foreach ($preparedNewItems as $newItem) {
+                $existingItem = $order->items->first(static function ($item) use ($newItem): bool {
+                    if ((bool) $item->is_bundle !== (bool) $newItem['is_bundle']) {
+                        return false;
+                    }
+                    if ($newItem['is_bundle']) {
+                        return $item->bundle_id !== null && (int) $item->bundle_id === (int) $newItem['bundle_id'];
+                    }
+
+                    return $item->product_id !== null && (int) $item->product_id === (int) $newItem['product_id'];
+                });
+
+                if ($existingItem && abs((float) $existingItem->unit_price - (float) $newItem['unit_price']) < 0.01) {
+                    $mergedQty = (int) $existingItem->quantity + (int) $newItem['quantity'];
+                    $existingItem->update([
+                        'quantity' => $mergedQty,
+                        'line_total' => round((float) $existingItem->unit_price * $mergedQty, 2),
+                    ]);
+                } else {
+                    $order->items()->create($newItem);
+                }
+            }
+
+            $itemsSummary = collect($preparedNewItems)
+                ->map(static fn (array $i): string => sprintf('%s × %d', $i['name'], $i['quantity']))
+                ->implode('، ');
+
+            $addedSubtotal = round($addedSubtotal, 2);
+            $newSubtotal = round((float) $order->subtotal + $addedSubtotal, 2);
+            $newTotal = max(0.0, round($newSubtotal - (float) $order->discount + (float) $order->shipping_fee, 2));
+
+            $updateAttributes = [
+                'subtotal' => $newSubtotal,
+                'total' => $newTotal,
+                'status' => OrderStatus::PENDING,
+                'stock_deducted' => false,
+                'rejection_reason' => null,
+            ];
+
+            if ($this->hasAdditionalPaymentsColumn()) {
+                $existingAdditional = is_array($order->additional_payments) ? $order->additional_payments : [];
+                $existingAdditional[] = [
+                    'id' => 'pay-'.Str::lower(Str::random(8)),
+                    'method' => $paymentMethod->value,
+                    'methodLabel' => $paymentMethod->label(),
+                    'senderIdentifier' => $senderIdentifier,
+                    'receiptImage' => $storedReceipt['path'],
+                    'receiptName' => $storedReceipt['name'],
+                    'addedAmount' => $addedSubtotal,
+                    'itemsSummary' => $itemsSummary,
+                    'addedAt' => now()->toISOString(),
+                ];
+                $updateAttributes['additional_payments'] = $existingAdditional;
+            }
+
+            $updated = $this->orders->update($order, $updateAttributes);
+
+            $this->activityLog->record(new ActivityLogDTO(
+                entity: ActivityEntity::ORDER,
+                action: 'إضافة منتجات على الطلب',
+                summary: sprintf(
+                    'أضافت %s (%s) على الطلب %s بقيمة +%s ج.م مع إيصال تحويل جديد',
+                    $updated->customer_name,
+                    $itemsSummary,
+                    $updated->order_code,
+                    number_format($addedSubtotal, 0)
+                ),
+                entityId: $updated->order_code,
+                oldValue: $oldStatus->labelAr(),
+                newValue: OrderStatus::PENDING->labelAr(),
+                actor: $updated->customer_name,
+            ));
+
+            $loaded = $updated->fresh(['items', 'review']) ?? $updated->load('items');
+
+            DB::afterCommit(function () use ($loaded, $addedSubtotal, $itemsSummary): void {
+                $this->notifications->notifyOrderAddon($loaded, $addedSubtotal, $itemsSummary);
+            });
+
+            return $loaded;
         });
     }
 
@@ -627,6 +865,30 @@ class OrderService
         }
 
         return $cached;
+    }
+
+    private function hasAdditionalPaymentsColumn(): bool
+    {
+        static $cached = null;
+        if ($cached === null || app()->runningUnitTests()) {
+            try {
+                $cached = Schema::hasColumn('orders', 'additional_payments');
+            } catch (\Throwable) {
+                $cached = false;
+            }
+        }
+
+        return $cached;
+    }
+
+    private function normalizePhoneDigits(string $raw): string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+        if (str_starts_with($digits, '20') && strlen($digits) === 12) {
+            $digits = '0'.substr($digits, 2);
+        }
+
+        return strlen($digits) >= 10 ? $digits : '';
     }
 
     private function findForUpdateOrFail(int|string $identifier): Order

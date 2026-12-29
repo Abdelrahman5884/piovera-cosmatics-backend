@@ -57,6 +57,7 @@ class OrderResource extends JsonResource
                 'senderIdentifier' => $this->payment_sender_identifier,
                 'receiptImage' => $this->payment_receipt_path ?? '',
                 'receiptName' => $this->payment_receipt_name ?? '',
+                'additionalPayments' => is_array($this->additional_payments) ? $this->additional_payments : [],
             ],
             'customerReview' => $this->whenLoaded('review', function () use ($request) {
                 if (! $this->review) {

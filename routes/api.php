@@ -62,6 +62,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::post('/orders', [StorefrontOrderController::class, 'store'])->middleware('throttle:checkout');
         Route::get('/orders/track', [StorefrontOrderController::class, 'track']);
         Route::get('/orders/{identifier}', [StorefrontOrderController::class, 'show']);
+        Route::post('/orders/{identifier}/add-items', [StorefrontOrderController::class, 'addItems'])->middleware('throttle:checkout');
         Route::post('/orders/{identifier}/review', [ContentController::class, 'upsertOrderReview']);
         Route::post('/orders/{identifier}/confirm-delivery', [StorefrontOrderController::class, 'confirmDelivery']);
         Route::post('/orders/{identifier}/refuse-delivery', [StorefrontOrderController::class, 'refuseDelivery']);
