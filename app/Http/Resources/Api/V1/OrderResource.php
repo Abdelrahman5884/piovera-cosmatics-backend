@@ -58,6 +58,14 @@ class OrderResource extends JsonResource
                 'receiptImage' => $this->payment_receipt_path ?? '',
                 'receiptName' => $this->payment_receipt_name ?? '',
             ],
+            'customerReview' => $this->whenLoaded('review', function () use ($request) {
+                if (! $this->review) {
+                    return null;
+                }
+                $exposeToken = (bool) $this->resource->getAttribute('expose_review_edit_token');
+
+                return (new ReviewResource($this->review, includeEditToken: $exposeToken))->resolve($request);
+            }),
         ];
     }
 }

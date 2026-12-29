@@ -25,6 +25,8 @@ readonly class CreateOrderDTO
         public ?string $receiptImage = null,
         public ?UploadedFile $receiptFile = null,
         public ?string $receiptName = null,
+        public ?string $reviewComment = null,
+        public int $reviewRating = 5,
     ) {
     }
 
@@ -65,6 +67,12 @@ readonly class CreateOrderDTO
                 : null,
             receiptFile: $receiptFile,
             receiptName: isset($data['payment']['receipt_name']) ? (string) $data['payment']['receipt_name'] : null,
+            reviewComment: isset($data['review']) && is_array($data['review'])
+                ? (trim((string) ($data['review']['text'] ?? $data['review']['comment'] ?? '')) ?: null)
+                : null,
+            reviewRating: isset($data['review']['rating'])
+                ? min(5, max(1, (int) $data['review']['rating']))
+                : 5,
         );
     }
 }

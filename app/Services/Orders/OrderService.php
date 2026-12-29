@@ -22,6 +22,7 @@ use App\Repositories\Contracts\SettingRepositoryInterface;
 use App\Repositories\Contracts\ShippingZoneRepositoryInterface;
 use App\Services\Audit\ActivityLogService;
 use App\Services\Catalog\ProductService;
+use App\Services\Content\ReviewService;
 use App\Services\Marketing\CouponService;
 use App\Services\Media\MediaStorageService;
 use App\Services\Notifications\AdminNotificationService;
@@ -43,6 +44,7 @@ class OrderService
         private readonly MediaStorageService $mediaStorage,
         private readonly ActivityLogService $activityLog,
         private readonly AdminNotificationService $notifications,
+        private readonly ReviewService $reviewService,
     ) {
     }
 
@@ -247,6 +249,16 @@ class OrderService
             }
 
             $created = $order->load('items');
+
+            if ($dto->reviewComment !== null && mb_strlen(trim($dto->reviewComment)) >= 2) {
+                $customerReview = $this->reviewService->createFromOrder(
+                    $created,
+                    $dto->reviewComment,
+                    $dto->reviewRating
+                );
+                $created->setRelation('review', $customerReview);
+                $created->setAttribute('expose_review_edit_token', true);
+            }
 
             DB::afterCommit(function () use ($created): void {
                 $this->notifications->notifyNewOrder($created);

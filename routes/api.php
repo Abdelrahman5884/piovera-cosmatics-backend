@@ -50,6 +50,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         // Content (Reviews & FAQs)
         Route::get('/reviews', [ContentController::class, 'reviews']);
         Route::post('/reviews', [ContentController::class, 'submitReview']);
+        Route::post('/reviews/lookup', [ContentController::class, 'lookupCustomerReview']);
+        Route::match(['put', 'patch'], '/reviews/{id}', [ContentController::class, 'updateCustomerReview']);
         Route::get('/faqs', [ContentController::class, 'faqs']);
 
         // Marketing (Coupons & Gift Box)
@@ -60,6 +62,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function (): void {
         Route::post('/orders', [StorefrontOrderController::class, 'store'])->middleware('throttle:checkout');
         Route::get('/orders/track', [StorefrontOrderController::class, 'track']);
         Route::get('/orders/{identifier}', [StorefrontOrderController::class, 'show']);
+        Route::post('/orders/{identifier}/review', [ContentController::class, 'upsertOrderReview']);
         Route::post('/orders/{identifier}/confirm-delivery', [StorefrontOrderController::class, 'confirmDelivery']);
         Route::post('/orders/{identifier}/refuse-delivery', [StorefrontOrderController::class, 'refuseDelivery']);
     });

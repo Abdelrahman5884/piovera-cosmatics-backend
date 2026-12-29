@@ -39,6 +39,11 @@ class StoreOrderRequest extends BaseApiRequest
             'payment.receipt_name' => ['nullable', 'string', 'max:255'],
             'payment.receipt_file' => ['nullable', 'image', 'max:5120'],
             'receipt_file' => ['nullable', 'image', 'max:5120'],
+
+            'review' => ['nullable', 'array'],
+            'review.text' => ['nullable', 'string', 'max:2000'],
+            'review.comment' => ['nullable', 'string', 'max:2000'],
+            'review.rating' => ['nullable', 'integer', 'min:1', 'max:5'],
         ];
     }
 

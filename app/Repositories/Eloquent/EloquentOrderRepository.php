@@ -9,6 +9,7 @@ use App\Repositories\Contracts\OrderRepositoryInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * @extends BaseRepository<Order>
@@ -76,7 +77,12 @@ class EloquentOrderRepository extends BaseRepository implements OrderRepositoryI
             return new Collection();
         }
 
-        $builder = $this->model->newQuery()->with('items')->latest('created_at')->latest('id');
+        $relations = ['items'];
+        if ($this->hasReviewOrderLink()) {
+            $relations[] = 'review';
+        }
+
+        $builder = $this->model->newQuery()->with($relations)->latest('created_at')->latest('id');
 
         if (! empty($status) && $status !== 'all') {
             $builder->where('status', $status);
@@ -113,6 +119,20 @@ class EloquentOrderRepository extends BaseRepository implements OrderRepositoryI
         }
 
         return $builder->get();
+    }
+
+    private function hasReviewOrderLink(): bool
+    {
+        static $cached = null;
+        if ($cached === null || app()->runningUnitTests()) {
+            try {
+                $cached = Schema::hasColumn('reviews', 'order_id');
+            } catch (\Throwable) {
+                $cached = false;
+            }
+        }
+
+        return $cached;
     }
 
     private function normalizePhoneForExactMatch(string $raw): string
