@@ -16,14 +16,14 @@ class OrderResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $isAdmin = (bool) $request->user()?->isAdmin();
+        $isAdminContext = $request->is('api/v1/admin/*') && (bool) $request->user()?->isAdmin();
         $deliveryCode = $this->resource->resolveDeliveryConfirmationCode();
 
         return [
             'id' => $this->id,
             'orderCode' => $this->order_code,
-            'deliveryConfirmationCode' => $isAdmin ? ($deliveryCode ?? '') : null,
-            'barcodeValue' => $isAdmin && $deliveryCode
+            'deliveryConfirmationCode' => $isAdminContext ? ($deliveryCode ?? '') : null,
+            'barcodeValue' => $isAdminContext && $deliveryCode
                 ? sprintf('%s-%s', $this->order_code, $deliveryCode)
                 : null,
             'requiresConfirmationCode' => $deliveryCode !== null,
