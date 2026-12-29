@@ -395,7 +395,7 @@ class OrderLifecycleTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.orderCode', $orderCode);
 
-        // Scanning the full invoice barcode confirms delivery
+        // Scanning the full invoice barcode confirms delivery (and still hides barcode/code from public customer response)
         $this->postJson("/api/v1/store/orders/{$orderCode}/confirm-delivery", [
             'scannedCode' => $barcodeValue,
             'verificationMethod' => 'barcode_scan',
@@ -404,6 +404,14 @@ class OrderLifecycleTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('data.status', 'delivered')
-            ->assertJsonPath('data.deliveryConfirmationCode', $confirmationCode);
+            ->assertJsonPath('data.deliveryConfirmationCode', null)
+            ->assertJsonPath('data.barcodeValue', null);
+
+        // Super Admin still sees the confirmation code & barcode value
+        $this->actingAs($this->admin, 'sanctum')
+            ->getJson("/api/v1/admin/orders/{$orderCode}")
+            ->assertOk()
+            ->assertJsonPath('data.deliveryConfirmationCode', $confirmationCode)
+            ->assertJsonPath('data.barcodeValue', $barcodeValue);
     }
 }

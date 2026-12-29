@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Api\V1;
 
-use App\Domain\Enums\OrderStatus;
 use App\Models\Order;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -18,15 +17,13 @@ class OrderResource extends JsonResource
     public function toArray(Request $request): array
     {
         $isAdmin = (bool) $request->user()?->isAdmin();
-        $isDelivered = $this->status === OrderStatus::DELIVERED;
-        $canViewConfirmationCode = $isAdmin || $isDelivered;
         $deliveryCode = $this->resource->resolveDeliveryConfirmationCode();
 
         return [
             'id' => $this->id,
             'orderCode' => $this->order_code,
-            'deliveryConfirmationCode' => $canViewConfirmationCode ? ($deliveryCode ?? '') : null,
-            'barcodeValue' => $canViewConfirmationCode && $deliveryCode
+            'deliveryConfirmationCode' => $isAdmin ? ($deliveryCode ?? '') : null,
+            'barcodeValue' => $isAdmin && $deliveryCode
                 ? sprintf('%s-%s', $this->order_code, $deliveryCode)
                 : null,
             'requiresConfirmationCode' => $deliveryCode !== null,
