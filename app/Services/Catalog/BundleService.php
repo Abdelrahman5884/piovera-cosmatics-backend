@@ -164,18 +164,32 @@ class BundleService
     }
 
     /**
-     * @param list<int|string> $identifiers
+     * @param list<int|string|array<string, mixed>> $identifiers
      * @return array<int, array{quantity: int}>
      */
     private function resolveProductPivot(array $identifiers): array
     {
         $pivot = [];
-        foreach ($identifiers as $id) {
+        foreach ($identifiers as $entry) {
+            if (is_array($entry)) {
+                $id = $entry['id'] ?? $entry['product_id'] ?? $entry['code'] ?? null;
+                $qty = max(1, (int) ($entry['quantity'] ?? 1));
+            } else {
+                $id = $entry;
+                $qty = 1;
+            }
+
+            if ($id === null || $id === '') {
+                continue;
+            }
+
             $product = $this->products->findByIdentifier($id);
             if (! $product) {
                 throw new ResourceNotFoundException(sprintf('المنتج (%s) المرتبط بالباقة غير موجود', (string) $id));
             }
-            $pivot[$product->id] = ['quantity' => 1];
+
+            $existingQty = $pivot[$product->id]['quantity'] ?? 0;
+            $pivot[$product->id] = ['quantity' => $existingQty + $qty];
         }
 
         return $pivot;
